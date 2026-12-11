@@ -1,0 +1,295 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    15px/1.5 "Segoe UI",
+    sans-serif;
+  color: #172f2a;
+  background: #f2f5f2;
+}
+header {
+  background: #103c32;
+  color: white;
+}
+.bar,
+main {
+  max-width: 1240px;
+  margin: auto;
+  padding: 18px 4%;
+}
+.bar,
+.tools,
+.row,
+.buttons,
+h2,
+h3,
+button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bar,
+.row {
+  justify-content: space-between;
+}
+.tools {
+  font-size: 13px;
+}
+.tools button,
+.tools select {
+  color: white;
+  background: #245448;
+  border: none;
+  width: auto;
+  padding: 8px;
+}
+.heading {
+  margin: 24px 0;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 34px;
+  letter-spacing: -1px;
+}
+h2 {
+  letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
+}
+h3 {
+  font-size: 16px;
+}
+p,
+small {
+  color: #536a64;
+}
+small {
+  display: block;
+  font-size: 13px;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  border-radius: 9px;
+  padding: 11px 14px;
+}
+button {
+  border: 0;
+  background: #087459;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+  justify-content: center;
+  font-size: 14px;
+}
+button:hover {
+  filter: brightness(0.94);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+svg {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+header h2 svg,
+.empty svg {
+  width: 30px;
+  height: 30px;
+  color: #9ce4ac;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 30% minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+aside,
+section,
+.dialog {
+  background: white;
+  border: 1px solid #dbe5df;
+  box-shadow: 0 3px 10px #193c2910;
+  border-radius: 16px;
+  overflow: hidden;
+}
+aside h3,
+aside p {
+  padding: 18px;
+}
+.item {
+  border-top: 1px solid #e4ebe6;
+  border-radius: 0;
+  background: white;
+  display: grid;
+  justify-content: stretch;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+  padding: 16px;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.selected {
+  background: #e7f3ec;
+  box-shadow: inset 4px 0 #13785b;
+}
+.pill {
+  border-radius: 18px;
+  width: fit-content;
+  font-size: 12px;
+  background: #ffefdd;
+  color: #934312;
+  padding: 4px 10px;
+  font-weight: 700;
+}
+section,
+.dialog {
+  padding: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  overflow-wrap: anywhere;
+}
+.map {
+  position: relative;
+  isolation: isolate;
+}
+.map > div {
+  height: 285px;
+  border-radius: 12px;
+  background: #e2ebe3;
+}
+.map small {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: white;
+  padding: 4px;
+  z-index: 1000;
+}
+.empty {
+  text-align: center;
+  padding: 18px;
+}
+.empty button {
+  margin: 18px auto 0;
+}
+.empty > svg {
+  color: #087459;
+}
+.light {
+  background: #e8f2ed;
+  color: #116146;
+}
+article {
+  border-top: 1px solid #e2e8e4;
+  padding-top: 12px;
+}
+article p {
+  margin: 5px 0;
+  white-space: pre-wrap;
+}
+article img {
+  max-width: 200px;
+  max-height: 160px;
+}
+article button {
+  margin-top: 10px;
+}
+.notice,
+[role="alert"] {
+  background: #fff1d9;
+  color: #824611;
+  padding: 12px;
+  border-radius: 9px;
+  margin-bottom: 8px;
+}
+[role="alert"] {
+  background: #ffe7e0;
+  color: #982915;
+}
+.shade {
+  position: fixed;
+  inset: 0;
+  background: #091f1ba8;
+  display: grid;
+  place-items: center;
+  z-index: 1500;
+}
+.dialog {
+  max-height: 94dvh;
+  overflow: auto;
+  width: min(94vw, 540px);
+}
+.dialog .map > div {
+  height: 170px;
+}
+.login {
+  margin: 12vh auto;
+}
+label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+input,
+select,
+textarea {
+  background: white;
+  border: 1px solid #cedad5;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  font-weight: 400;
+  padding: 9px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 740px) {
+  .layout {
+    grid-template-columns: 100%;
+  }
+  aside {
+    max-height: 220px;
+    overflow: auto;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .tools select,
+  .tools button {
+    font-size: 12px;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  section,
+  .dialog {
+    padding: 15px;
+  }
+  .map > div {
+    height: 230px;
+  }
+  .heading {
+    margin: 15px 0;
+  }
+  .pair {
+    gap: 5px;
+  }
+}

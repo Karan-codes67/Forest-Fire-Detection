@@ -1,0 +1,898 @@
+import React, { useState, useEffect, useRef } from "react";
+import L from "leaflet";
+import {
+  Trees,
+  Flame,
+  Cloud,
+  MapPin,
+  Phone,
+  ChevronRight,
+  CheckCircle,
+  LocateFixed,
+} from "lucide-react";
+import { cloud, newId } from "./data";
+import { pending, enqueue, remove, flush, withoutPhoto } from "./outbox";
+import "./community.css";
+
+const timeLabel = (t) => new Date(t * 1000).toLocaleString("en-IN");
+const localNow = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+const tiles =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const tileLabels =
+  "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+export async function api(path, options = {}, privateCall = true) {
+  const headers = {};
+  if (privateCall) {
+    const { data } = await cloud.auth.getSession();
+    if (!data.session) throw Error("Officer sign-in required.");
+    headers.Authorization = "Bearer " + data.session.access_token;
+  }
+  let response;
+  try {
+    response = await fetch("/api/" + path, {
+      ...options,
+      headers: { ...headers, ...options.headers },
+    });
+  } catch {
+    throw Error("Connection lost. Check your network and retry.");
+  }
+  if (response.ok && /^(photo|brief)\//.test(path)) return response.blob();
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body)
+    throw Error(
+      body?.error ||
+        "Reporting service unavailable. Open the VanRaksha Python server and retry.",
+    );
+  return body;
+}
+
+function Picker({ pin, choose }) {
+  const ref = useRef(),
+    map = useRef();
+  const [error, warn] = useState("");
+  useEffect(() => {
+    const m = L.map(ref.current).setView([22.5, 79.0], 5);
+    map.current = m;
+    L.tileLayer(tiles, {
+      attribution: "Esri World Imagery",
+      maxZoom: 18,
+    })
+      .on("tileerror", () =>
+        warn(
+          "Map unavailable. Enter an area or landmark and select unknown location.",
+        ),
+      )
+      .addTo(m);
+    L.tileLayer(tileLabels, {
+      attribution: "Esri Reference",
+      maxZoom: 18,
+    }).addTo(m);
+    m.on("click", (e) =>
+      choose([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]),
+    );
+    return () => m.remove();
+  }, []);
+  useEffect(() => {
+    if (!pin) return;
+    const marker = L.marker(pin, {
+      draggable: true,
+      icon: L.divIcon({
+        className: "point",
+        html: "<i></i>",
+        iconSize: [28, 28],
+        iconAnchor: [14, 28],
+      }),
+    }).addTo(map.current);
+    marker.on("dragend", () => {
+      const p = marker.getLatLng();
+      choose([+p.lat.toFixed(6), +p.lng.toFixed(6)]);
+    });
+    return () => marker.remove();
+  }, [pin]);
+  return (
+    <>
+      <div className="picker" ref={ref} />
+      <details>
+        <summary>Enter incident coordinates manually</summary>
+        <div className="buttons" onChange={() => choose(null)}>
+          <label>
+            Latitude
+            <input
+              type="number"
+              step="any"
+              min="-90"
+              max="90"
+              aria-label="Incident latitude"
+            />
+          </label>
+          <label>
+            Longitude
+            <input
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+              aria-label="Incident longitude"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={(e) => {
+              const [lat, lng] = Array.from(
+                e.currentTarget.parentElement.querySelectorAll("input"),
+                (x) => x.valueAsNumber,
+              );
+              if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180))
+                return warn("Check both coordinates.");
+              choose([lat, lng]);
+              map.current.setView([lat, lng], 13);
+              warn("");
+            }}
+          >
+            Place pin
+          </button>
+        </div>
+      </details>
+      <div className="row">
+        <small>{pin ? pin.join(", ") : "Tap the map to place a pin"}</small>
+        <button
+          className="light"
+          type="button"
+          onClick={() =>
+            navigator.geolocation
+              ? navigator.geolocation.getCurrentPosition(
+                  (p) =>
+                    map.current?.setView(
+                      [p.coords.latitude, p.coords.longitude],
+                      14,
+                    ),
+                  () => warn("GPS unavailable. Move the map manually."),
+                  { timeout: 8000 },
+                )
+              : warn("GPS unavailable.")
+          }
+        >
+          <LocateFixed />
+          Centre near me
+        </button>
+      </div>
+      {error && <small>{error}</small>}
+    </>
+  );
+}
+
+function Analysis({ ai }) {
+  return (
+    <div className="analysis">
+      <b>AI image review · {ai.status}</b>
+      {ai.boxes.length > 0 && (
+        <>
+          <p>
+            {ai.boxes
+              .map((b) => b.label + " " + b.confidence + "%")
+              .join(" · ")}
+          </p>
+          <p>Preliminary visual severity · {ai.severity}</p>
+        </>
+      )}
+      {ai.reason && <small>{ai.reason}</small>}
+    </div>
+  );
+}
+
+export function Public() {
+  const [kind, setKind] = useState(""),
+    [note, describe] = useState(""),
+    [location, locate] = useState("Approximate"),
+    [pin, place] = useState(null),
+    [confirmed, confirm] = useState(false),
+    [busy, lock] = useState(false),
+    [error, warn] = useState(""),
+    [receipt, done] = useState(null);
+  const [observed, when] = useState(localNow);
+  const id = useRef(newId());
+  const [queue, setQueue] = useState([]);
+  const [delivered, setDelivered] = useState([]);
+  async function sync() {
+    try {
+      setQueue(await pending());
+      const sent = await flush();
+      setQueue(await pending());
+      const receipt = sent.find((r) => r.id === id.current);
+      if (sent.length)
+        setDelivered(
+          sent.filter((r) => r.id !== id.current).map((r) => r.id.slice(0, 8)),
+        );
+      if (receipt) done(receipt);
+    } catch {
+      warn("Device storage unavailable. Check browser permissions.");
+    }
+  }
+  useEffect(() => {
+    sync();
+    window.addEventListener("online", sync);
+    const timer = setInterval(sync, 60000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", sync);
+    };
+  }, []);
+  function choose(coords) {
+    place(coords);
+    confirm(false);
+  }
+  async function submit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    if (location !== "Unknown" && (!pin || !confirmed))
+      return warn(
+        "Mark the incident and confirm its location, or choose unknown.",
+      );
+    if (data.get("photo")?.size > 8388608)
+      return warn("Choose a photo up to 8 MB or remove it.");
+    data.set("id", id.current);
+    data.set("observed", new Date(observed).toISOString());
+    if (location !== "Unknown") {
+      data.set("lat", pin[0]);
+      data.set("lng", pin[1]);
+      data.set("confirmed", "yes");
+    }
+    lock(true);
+    warn("");
+    try {
+      await enqueue(data);
+      await sync();
+      window.scrollTo(0, 0);
+    } catch (e) {
+      warn(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <h2>
+            <Trees />
+            VanRaksha
+          </h2>
+          <a href="#officer">
+            Officer sign-in <ChevronRight />
+          </a>
+        </div>
+      </header>
+      <main className="citizen">
+        {delivered.length > 0 && (
+          <p role="status">
+            Queued reports received for review · {delivered.join(", ")}
+          </p>
+        )}
+        {queue.length > 0 && (
+          <small>
+            Pending reports stay in this browser. SMS opens a draft only. Choose
+            a recipient and send it yourself if mobile service is available.
+          </small>
+        )}
+        {queue.map((item) => (
+          <div className="notice" key={item.id}>
+            <b>Saved on this device · Delivery pending</b>
+            <p>
+              {item.kind} · {new Date(item.observed).toLocaleString()} ·{" "}
+              {item.id.slice(0, 8)}
+            </p>
+            <p>
+              {item.failure ||
+                "Keep this page open or reopen it when connected to retry."}
+            </p>
+            <div className="buttons">
+              {!item.failure && <button onClick={sync}>Retry delivery</button>}
+              {item.failure && item.photo && (
+                <button
+                  onClick={async () => {
+                    await withoutPhoto(item);
+                    await sync();
+                  }}
+                >
+                  Retry without photo
+                </button>
+              )}
+              <a
+                href={
+                  "sms:?body=" +
+                  encodeURIComponent(
+                    "VanRaksha " +
+                      item.kind +
+                      " " +
+                      (item.lat
+                        ? item.lat + "," + item.lng
+                        : item.area + " " + item.landmark) +
+                      " " +
+                      item.observed +
+                      " " +
+                      item.id,
+                  )
+                }
+              >
+                Draft SMS
+              </a>
+              <button
+                className="light"
+                onClick={async () => {
+                  if (window.confirm("Discard this pending local copy?")) {
+                    await remove(item.id);
+                    await sync();
+                  }
+                }}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        ))}
+        {queue.some((item) => item.id === id.current) ? (
+          <button
+            onClick={() => {
+              id.current = newId();
+              setKind("");
+              describe("");
+              choose(null);
+              when(localNow());
+            }}
+          >
+            New report
+          </button>
+        ) : receipt ? (
+          <section>
+            <CheckCircle />
+            <h1>Report received</h1>
+            <p>Saved for officer review · {receipt.id}</p>
+            {receipt.ai && <Analysis ai={receipt.ai} />}
+            <button onClick={() => locationReload()}>
+              Make another report
+            </button>
+          </section>
+        ) : (
+          <>
+            <h1>Report fire or smoke</h1>
+            <p>
+              Choose what you see, mark the incident and leave a contact number.
+            </p>
+            <div className="notice">
+              Local demonstration only. For immediate danger, contact emergency
+              services directly.
+            </div>
+            {!kind ? (
+              <div className="quick">
+                {["Fire", "Smoke"].map((k) => (
+                  <button key={k} onClick={() => setKind(k)}>
+                    {k === "Fire" ? <Flame /> : <Cloud />}
+                    {k === "Fire" ? "Report a Fire" : "Report Smoke"}
+                  </button>
+                ))}
+                <button className="light" onClick={() => setKind("Both")}>
+                  Both fire and smoke
+                </button>
+                <button className="light" onClick={() => setKind("Unsure")}>
+                  I’m unsure
+                </button>
+              </div>
+            ) : (
+              <form className="publicForm" onSubmit={submit}>
+                <label>
+                  What did you see?
+                  <select
+                    name="kind"
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value)}
+                  >
+                    {["Fire", "Smoke", "Both", "Unsure"].map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Mobile number
+                  <input
+                    name="phone"
+                    type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    required
+                    placeholder="1234567890"
+                    title="Enter 10 digits"
+                  />
+                </label>
+                <small>
+                  Demo verification only · Use 1234567890 for testing. No OTP is
+                  sent. Officers can use this number to call you.
+                </small>
+                <h3>
+                  <MapPin />
+                  Where is the incident?
+                </h3>
+                <select
+                  aria-label="Location accuracy"
+                  name="location"
+                  value={location}
+                  onChange={(e) => {
+                    locate(e.target.value);
+                    confirm(false);
+                  }}
+                >
+                  <option value="Approximate">Approximate location</option>
+                  <option value="Exact">Exact location</option>
+                  <option value="Unknown">Unknown / landmark only</option>
+                </select>
+                {location !== "Unknown" && (
+                  <>
+                    <Picker pin={pin} choose={choose} />
+                    <label className="tick">
+                      <input
+                        type="checkbox"
+                        required
+                        disabled={!pin}
+                        checked={confirmed}
+                        onChange={(e) => confirm(e.target.checked)}
+                      />
+                      This pin marks the incident
+                    </label>
+                  </>
+                )}
+                <div className="pair">
+                  <label>
+                    Village or area
+                    <input name="area" maxLength={120} />
+                  </label>
+                  <label>
+                    Nearby landmark
+                    <input name="landmark" maxLength={120} />
+                  </label>
+                </div>
+                <label>
+                  Approximate observation time
+                  <input
+                    type="datetime-local"
+                    required
+                    value={observed}
+                    onChange={(e) => when(e.target.value)}
+                  />
+                </label>
+                <strong>Quick description · optional</strong>
+                {[
+                  "I can see a fire. I need help.",
+                  "I can see smoke coming from an area. Please verify the situation.",
+                ].map((msg, i) => (
+                  <button
+                    type="button"
+                    key={msg}
+                    className="light"
+                    onClick={() => {
+                      describe(msg);
+                      setKind(i ? "Smoke" : "Fire");
+                    }}
+                  >
+                    {msg}
+                  </button>
+                ))}
+                <textarea
+                  aria-label="Description"
+                  name="note"
+                  maxLength={600}
+                  placeholder="Or enter a short description"
+                  value={note}
+                  onChange={(e) => describe(e.target.value)}
+                />
+                <label>
+                  Photo · optional, up to 8 MB
+                  <input
+                    type="file"
+                    name="photo"
+                    accept="image/jpeg,image/png,image/webp"
+                  />
+                </label>
+                {error && <div role="alert">{error}</div>}
+                <button disabled={busy}>
+                  {busy ? "Checking and saving…" : "Submit report"}
+                </button>
+              </form>
+            )}
+          </>
+        )}
+      </main>
+    </>
+  );
+}
+function locationReload() {
+  window.location.reload();
+}
+
+function Snapshot({ item }) {
+  const [src, set] = useState("");
+  useEffect(() => {
+    if (item.lat === null) return;
+    let active = true;
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 320;
+    const ctx = canvas.getContext("2d");
+    const center = L.CRS.EPSG3857.latLngToPoint(
+      L.latLng(item.lat, item.lng),
+      16,
+    );
+    const left = center.x - 320,
+      top = center.y - 160;
+    const jobs = [];
+    for (
+      let x = Math.floor(left / 256);
+      x <= Math.floor((left + 639) / 256);
+      x++
+    )
+      for (
+        let y = Math.floor(top / 256);
+        y <= Math.floor((top + 319) / 256);
+        y++
+      ) {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = L.Util.template(tiles, { x, y, z: 16 });
+        jobs.push(
+          img
+            .decode()
+            .then(() =>
+              ctx.drawImage(
+                img,
+                Math.round(x * 256 - left),
+                Math.round(y * 256 - top),
+              ),
+            ),
+        );
+      }
+    Promise.all(jobs)
+      .then(() => {
+        ctx.fillStyle = "#c43016";
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(320, 160);
+        ctx.lineTo(307, 139);
+        ctx.arc(320, 132, 15, 2.65, 6.78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "white";
+        ctx.beginPath();
+        ctx.arc(320, 132, 5, 0, Math.PI * 2);
+        ctx.fill();
+        if (active) set(canvas.toDataURL());
+      })
+      .catch(() => {
+        if (active) set("failed");
+      });
+    return () => {
+      active = false;
+    };
+  }, [item.id]);
+  if (item.lat === null)
+    return <p>Location unknown · Use the reported area or call the witness.</p>;
+  return (
+    <>
+      {src && src !== "failed" ? (
+        <img
+          className="snapshot"
+          src={src}
+          alt="Incident map with pin at reported coordinates"
+        />
+      ) : (
+        <small>{src ? "Map unavailable" : "Loading map…"}</small>
+      )}
+      <small>
+        {item.location} · {item.lat}, {item.lng} ·{" "}
+        <a
+          href={`https://www.openstreetmap.org/?mlat=${item.lat}&mlon=${item.lng}#map=16/${item.lat}/${item.lng}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          © OpenStreetMap contributors
+        </a>
+      </small>
+    </>
+  );
+}
+
+function Photo({ item }) {
+  const [url, set] = useState("");
+  useEffect(() => {
+    let active = true,
+      src;
+    api("photo/" + item.id)
+      .then((blob) => {
+        if (active) {
+          src = URL.createObjectURL(blob);
+          set(src);
+        }
+      })
+      .catch(() => {
+        if (active) set("failed");
+      });
+    return () => {
+      active = false;
+      if (src) URL.revokeObjectURL(src);
+    };
+  }, [item.id]);
+  if (!url || url === "failed")
+    return <p>{url ? "Photo unavailable" : "Loading evidence…"}</p>;
+  return (
+    <div className="pair">
+      <div>
+        Original
+        <a href={url} target="_blank">
+          <img src={url} alt="Original report" />
+        </a>
+      </div>
+      <div>
+        AI review
+        <div className="marked">
+          <img src={url} alt="Detection regions" />
+          {item.ai.boxes.map(({ rect: [x, y, u, v], label, confidence }, i) => (
+            <span
+              key={i}
+              title={label + " " + confidence + "%"}
+              style={{
+                left: x * 100 + "%",
+                top: y * 100 + "%",
+                width: (u - x) * 100 + "%",
+                height: (v - y) * 100 + "%",
+                borderColor: label === "fire" ? "#ff6600" : "#00cef7",
+              }}
+            >
+              {label}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Inbox() {
+  const [data, set] = useState(null),
+    [id, select] = useState(""),
+    [closed, filter] = useState(false),
+    [error, warn] = useState(""),
+    [busy, lock] = useState(false);
+  const serial = useRef(0);
+  async function refresh() {
+    const ticket = ++serial.current;
+    try {
+      const response = await api("cases");
+      if (ticket === serial.current) {
+        set(response);
+        select(
+          (previous) =>
+            previous ||
+            response.cases.find((c) => c.status !== "RESOLVED")?.id ||
+            "",
+        );
+        warn("");
+      }
+    } catch (e) {
+      if (ticket === serial.current) warn(e.message);
+    }
+  }
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 12000);
+    return () => clearInterval(t);
+  }, []);
+  const cases = (data?.cases || [])
+    .filter((c) => (c.status === "RESOLVED") === closed)
+    .sort(
+      (a, b) =>
+        ["HIGH", "MEDIUM", "LOW"].indexOf(a.priority) -
+        ["HIGH", "MEDIUM", "LOW"].indexOf(b.priority),
+    );
+  const c = cases.find((x) => x.id === id) || cases[0];
+  async function update(fields) {
+    lock(true);
+    try {
+      await api("cases/" + c.id, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...fields, version: c.version }),
+      });
+      await refresh();
+    } catch (e) {
+      warn(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <>
+      <div className="row heading">
+        <h1>Community reports</h1>
+        <div className="buttons">
+          {[false, true].map((v) => (
+            <button
+              key={String(v)}
+              className={v === closed ? "" : "light"}
+              onClick={() => filter(v)}
+            >
+              {v ? "Resolved" : "Active"} (
+              {data?.cases.filter((x) => (x.status === "RESOLVED") === v)
+                .length || 0}
+              )
+            </button>
+          ))}
+          <button className="light" onClick={refresh}>
+            Refresh
+          </button>
+        </div>
+      </div>
+      {error && <div role="alert">{error}</div>}
+      {!data ? (
+        !error && "Loading reports…"
+      ) : !c ? (
+        <section>No {closed ? "resolved" : "active"} reports.</section>
+      ) : (
+        <div className="layout">
+          <aside>
+            {cases.map((r) => (
+              <button
+                className={"item " + (r === c ? "selected" : "")}
+                key={r.id}
+                onClick={() => select(r.id)}
+              >
+                <span className={"pill " + r.priority}>
+                  {r.priority} priority
+                </span>
+                <b>
+                  {r.items[0].kind} ·{" "}
+                  {r.items[0].area || r.items[0].landmark || r.id.slice(0, 8)}
+                </b>
+                <small>
+                  {r.status} · {r.count} distinct contacts
+                </small>
+                <small>{timeLabel(r.items[0].created)}</small>
+                <small>
+                  {r.items[0].ai.status} ·{" "}
+                  {r.items[0].ai.severity || "No severity estimate"}
+                </small>
+              </button>
+            ))}
+          </aside>
+          <section key={c.id} className="evidence">
+            <div className="row">
+              <h2>{c.status}</h2>
+              <b>{c.priority} priority</b>
+            </div>
+            <small>Incident {c.id}</small>
+            <p>
+              {c.items.length} reports · {c.count} estimated independent
+              contacts after phone and photo checks
+            </p>
+            {c.items.map((item) => (
+              <article key={item.id}>
+                <h3>
+                  {item.kind} ·{" "}
+                  {[item.area, item.landmark].filter(Boolean).join(", ") ||
+                    "Area unspecified"}
+                </h3>
+                <small>
+                  Report {item.id} {item.repeat ? "· Repeat evidence" : ""}
+                </small>
+                <p>{item.note}</p>
+                <a href={"tel:" + item.phone}>
+                  <Phone /> {item.phone}
+                </a>{" "}
+                · Mock verification
+                <small>
+                  Observed {timeLabel(item.observed)} ·{" "}
+                  {item.savedAt && (
+                    <>Saved on device {timeLabel(item.savedAt)} · </>
+                  )}
+                  Received {timeLabel(item.created)}
+                </small>
+                <Snapshot item={item} />
+                <Analysis ai={item.ai} />
+                {item.photo && <Photo item={item} />}
+              </article>
+            ))}
+            {!closed && (
+              <>
+                {cases
+                  .filter(
+                    (d) =>
+                      c.matches.includes(d.id) && d.status === "NEW REPORT",
+                  )
+                  .map((d) => (
+                    <div key={d.id} className="notice">
+                      Possible match · {d.items[0].kind} · {d.items[0].area} ·{" "}
+                      {timeLabel(d.items[0].observed)} · {d.items[0].note}
+                      <div className="buttons">
+                        <button className="light" onClick={() => select(d.id)}>
+                          Inspect
+                        </button>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            window.confirm(
+                              "Group these reports under this incident?",
+                            ) &&
+                            update({ merge: d.id, otherVersion: d.version })
+                          }
+                        >
+                          Link reports
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                <form
+                  key={c.version}
+                  className="decision"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.target);
+                    update({ status: f.get("status"), note: f.get("note") });
+                  }}
+                >
+                  <label>
+                    Officer verification
+                    <select
+                      name="status"
+                      defaultValue={
+                        c.status === "NEW REPORT"
+                          ? "UNDER VERIFICATION"
+                          : c.status
+                      }
+                    >
+                      {data.statuses.slice(1, -1).map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Decision or resolution note · optional
+                    <textarea name="note" maxLength="600" />
+                  </label>
+                  <div className="buttons">
+                    <button disabled={busy}>Save status</button>
+                    <button
+                      className="light"
+                      type="button"
+                      disabled={busy}
+                      onClick={(e) => {
+                        const note = e.currentTarget.form.elements.note.value;
+                        if (
+                          window.confirm(
+                            "Mark this incident as resolved and move it to Resolved?",
+                          )
+                        )
+                          update({ status: "RESOLVED", note, confirm: true });
+                      }}
+                    >
+                      Mark as Resolved
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+            <h3>Decision history</h3>
+            {c.history.map((h, i) => (
+              <div key={i}>
+                <b>{h.status}</b> {h.note}
+                <small>
+                  {timeLabel(h.stamp)} · {h.actor}
+                </small>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
