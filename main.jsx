@@ -13,6 +13,10 @@ import {
   ShieldCheck,
   X,
   Radio,
+  Inbox as InboxIcon,
+  Flame,
+  ExternalLink,
+  LogOut,
 } from "lucide-react";
 import {
   cloud,
@@ -26,6 +30,7 @@ import {
   photoURL,
 } from "./data";
 import "./style.css";
+import "./preview-ui.css";
 const date = (t) =>
   new Date(t).toLocaleString("en-IN", {
     day: "numeric",
@@ -489,14 +494,16 @@ function Workspace({ user }) {
     : [];
   return (
     <>
-      <header>
+      <header className="officer-header">
         <div className="bar">
           <h2>
             <Trees />
-            VanRaksha
+            <span>
+              वन-Raksha<small>Officer dashboard</small>
+            </span>
           </h2>
           <div className="tools">
-            <span>
+            <span className="connection" data-online={online}>
               {cloud ? "Supabase" : "Local only"} ·{" "}
               {online ? "Online" : "Offline"}
             </span>
@@ -505,7 +512,7 @@ function Workspace({ user }) {
               {pending.length} pending
             </button>
             {cloud ? (
-              <button onClick={() => cloud.auth.signOut()}>
+              <button title={user.email} onClick={() => cloud.auth.signOut()}>
                 {user.email} · Sign out
               </button>
             ) : (
@@ -521,202 +528,213 @@ function Workspace({ user }) {
           </div>
         </div>
       </header>
-      <main>
-        <nav className="buttons">
+      <div className="officer-shell">
+        <nav className="officer-nav" aria-label="Officer dashboard">
+          <span className="nav-label">Workspace</span>
           {cloud && (
             <button
               className={community === true ? "" : "light"}
+              aria-pressed={community === true}
               onClick={() => showCommunity(true)}
             >
-              Community reports
+              <InboxIcon aria-hidden="true" /> <span>Community reports</span>
             </button>
           )}
           <button
             className={community ? "light" : ""}
+            aria-pressed={!community}
             onClick={() => showCommunity(false)}
           >
-            Forest incidents
+            <Flame aria-hidden="true" /> <span>Forest incidents</span>
           </button>
           {cloud && (
             <button
               className={community === "intel" ? "" : "light"}
+              aria-pressed={community === "intel"}
               onClick={() => showCommunity("intel")}
             >
-              Intelligence
+              <Radio aria-hidden="true" /> <span>Intelligence</span>
             </button>
           )}
-          <a href="#report">Public reporting</a>
+          <a href="#report">
+            <ExternalLink aria-hidden="true" /> <span>Public reporting</span>
+          </a>
         </nav>
-        {community === "intel" ? (
-          <Intelligence records={records} save={save} />
-        ) : community ? (
-          <Inbox />
-        ) : (
-          <>
-            {error && (
-              <div role="alert">
-                {error} <button onClick={sync}>Retry</button>
+        <main className="officer-content">
+          {community === "intel" ? (
+            <Intelligence records={records} save={save} />
+          ) : community ? (
+            <Inbox />
+          ) : (
+            <>
+              {error && (
+                <div role="alert">
+                  {error} <button onClick={sync}>Retry</button>
+                </div>
+              )}
+              {!cloud && (
+                <small>
+                  Local test mode · Officer identities are simulated. Records
+                  and photos stay in this browser.
+                </small>
+              )}
+              <div className="row heading">
+                <div>
+                  <h1>Fire incidents</h1>
+                  <p>From forest fire alert to verified recovery</p>
+                </div>
+                <button
+                  disabled={!state || busy}
+                  onClick={() => edit("Create")}
+                >
+                  <Plus />
+                  New incident
+                </button>
               </div>
-            )}
-            {!cloud && (
-              <small>
-                Local test mode · Officer identities are simulated. Records and
-                photos stay in this browser.
-              </small>
-            )}
-            <div className="row heading">
-              <div>
-                <h1>Fire incidents</h1>
-                <p>From forest fire alert to verified recovery</p>
-              </div>
-              <button disabled={!state || busy} onClick={() => edit("Create")}>
-                <Plus />
-                New incident
-              </button>
-            </div>
-            {pending.map((p) => (
-              <div className="notice" key={p.id}>
-                Pending ·{" "}
-                {records.find((x) => x.id === p.incident)?.name || p.name} ·{" "}
-                {date(p.observed)} · {p.kind || "Visit"} · {p.note}
-              </div>
-            ))}
-            {!state ? (
-              <p>{error ? "Storage unavailable" : "Loading records…"}</p>
-            ) : (
-              <div className="layout">
-                <aside>
-                  <h3>
-                    <ClipboardList />
-                    Incidents <span>{records.length}</span>
-                  </h3>
-                  {records.map((r) => (
-                    <button
-                      className={"item " + (record === r ? "selected" : "")}
-                      key={r.id}
-                      onClick={() => select(r.id)}
-                    >
-                      <b>{r.name}</b>
-                      <small>
-                        {r.id.slice(0, 6)} · {date(first(r).observed)}
-                      </small>
-                      <span className="pill">
-                        {r.review ? "Needs review" : r.status}
-                      </span>
-                    </button>
-                  ))}
-                  {!record && <p>No incidents recorded yet.</p>}
-                </aside>
-                <section>
-                  {!record ? (
-                    <>
-                      <MapView events={[]} />
-                      <div className="empty">
-                        <Radio />
-                        <h2>Record the first alert</h2>
-                        <p>
-                          Start with a satellite alert, community report or
-                          field observation.
-                        </p>
-                        <button onClick={() => edit("Create")}>
-                          <Plus />
-                          New incident
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="row">
-                        <h2>{record.name}</h2>
-                        <span className="pill">{record.status}</span>
-                      </div>
-                      <p>
-                        <MapPin />
-                        {point(first(record)).join(", ")} ·{" "}
-                        {record.id.slice(0, 6)}
-                      </p>
-                      <MapView
-                        events={record.events.filter((e) => e.lat != null)}
-                      />
-                      <p>
-                        Teams this response ·{" "}
-                        {record.teams.join(", ") || "Unassigned"}
-                      </p>
-                      {record.review && (
-                        <div className="notice">
-                          Review required. Check the conflicting evidence before
-                          proceeding.
-                        </div>
-                      )}
-                      {record.status === "Contained" && (
-                        <p>
-                          Independent verification requires a different officer
-                          from {record.containedBy}.
-                        </p>
-                      )}
-                      <div className="buttons">
-                        <button
-                          className="light"
-                          disabled={busy}
-                          onClick={() => edit("Report")}
-                        >
-                          <Plus />
-                          Add report
-                        </button>
-                        {actions.map((a) => (
-                          <button
-                            key={a}
-                            disabled={
-                              busy ||
-                              (a === "Verify" &&
-                                actor === record.containedBy) ||
-                              !!pending.find((p) => p.incident === record.id)
-                            }
-                            onClick={() => edit(a)}
-                          >
-                            {labels[a]}
+              {pending.map((p) => (
+                <div className="notice" key={p.id}>
+                  Pending ·{" "}
+                  {records.find((x) => x.id === p.incident)?.name || p.name} ·{" "}
+                  {date(p.observed)} · {p.kind || "Visit"} · {p.note}
+                </div>
+              ))}
+              {!state ? (
+                <p>{error ? "Storage unavailable" : "Loading records…"}</p>
+              ) : (
+                <div className="layout">
+                  <aside>
+                    <h3>
+                      <ClipboardList />
+                      Incidents <span>{records.length}</span>
+                    </h3>
+                    {records.map((r) => (
+                      <button
+                        className={"item " + (record === r ? "selected" : "")}
+                        key={r.id}
+                        onClick={() => select(r.id)}
+                      >
+                        <b>{r.name}</b>
+                        <small>
+                          {r.id.slice(0, 6)} · {date(first(r).observed)}
+                        </small>
+                        <span className="pill">
+                          {r.review ? "Needs review" : r.status}
+                        </span>
+                      </button>
+                    ))}
+                    {!record && <p>No incidents recorded yet.</p>}
+                  </aside>
+                  <section>
+                    {!record ? (
+                      <>
+                        <MapView events={[]} />
+                        <div className="empty">
+                          <Radio />
+                          <h2>Record the first alert</h2>
+                          <p>
+                            Start with a satellite alert, community report or
+                            field observation.
+                          </p>
+                          <button onClick={() => edit("Create")}>
+                            <Plus />
+                            New incident
                           </button>
-                        ))}
-                      </div>
-                      <h3>
-                        <ShieldCheck />
-                        Incident history
-                      </h3>
-                      {record.events
-                        .slice()
-                        .reverse()
-                        .map((e) => (
-                          <article key={e.id}>
-                            <b>
-                              {historyLabels[e.action]} {e.team}{" "}
-                              {e.source && "· " + e.source + " · " + e.kind}
-                            </b>
-                            <p>{e.note}</p>
-                            {e.vegetation && (
-                              <p>
-                                Vegetation — {e.vegetation} · Erosion —{" "}
-                                {e.erosion} · Spring — {e.spring}
-                              </p>
-                            )}
-                            {e.lat != null && (
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="row">
+                          <h2>{record.name}</h2>
+                          <span className="pill">{record.status}</span>
+                        </div>
+                        <p>
+                          <MapPin />
+                          {point(first(record)).join(", ")} ·{" "}
+                          {record.id.slice(0, 6)}
+                        </p>
+                        <MapView
+                          events={record.events.filter((e) => e.lat != null)}
+                        />
+                        <p>
+                          Teams this response ·{" "}
+                          {record.teams.join(", ") || "Unassigned"}
+                        </p>
+                        {record.review && (
+                          <div className="notice">
+                            Review required. Check the conflicting evidence
+                            before proceeding.
+                          </div>
+                        )}
+                        {record.status === "Contained" && (
+                          <p>
+                            Independent verification requires a different
+                            officer from {record.containedBy}.
+                          </p>
+                        )}
+                        <div className="buttons">
+                          <button
+                            className="light"
+                            disabled={busy}
+                            onClick={() => edit("Report")}
+                          >
+                            <Plus />
+                            Add report
+                          </button>
+                          {actions.map((a) => (
+                            <button
+                              key={a}
+                              disabled={
+                                busy ||
+                                (a === "Verify" &&
+                                  actor === record.containedBy) ||
+                                !!pending.find((p) => p.incident === record.id)
+                              }
+                              onClick={() => edit(a)}
+                            >
+                              {labels[a]}
+                            </button>
+                          ))}
+                        </div>
+                        <h3>
+                          <ShieldCheck />
+                          Incident history
+                        </h3>
+                        {record.events
+                          .slice()
+                          .reverse()
+                          .map((e) => (
+                            <article key={e.id}>
+                              <b>
+                                {historyLabels[e.action]} {e.team}{" "}
+                                {e.source && "· " + e.source + " · " + e.kind}
+                              </b>
+                              <p>{e.note}</p>
+                              {e.vegetation && (
+                                <p>
+                                  Vegetation — {e.vegetation} · Erosion —{" "}
+                                  {e.erosion} · Spring — {e.spring}
+                                </p>
+                              )}
+                              {e.lat != null && (
+                                <small>
+                                  {e.lat}, {e.lng} · Observed {date(e.observed)}
+                                </small>
+                              )}
                               <small>
-                                {e.lat}, {e.lng} · Observed {date(e.observed)}
+                                Recorded {date(e.received)} · {e.actor}
                               </small>
-                            )}
-                            <small>
-                              Recorded {date(e.received)} · {e.actor}
-                            </small>
-                            {(e.photo || e.path) && <Evidence event={e} />}
-                          </article>
-                        ))}
-                    </>
-                  )}
-                </section>
-              </div>
-            )}
-          </>
-        )}
-      </main>
+                              {(e.photo || e.path) && <Evidence event={e} />}
+                            </article>
+                          ))}
+                      </>
+                    )}
+                  </section>
+                </div>
+              )}
+            </>
+          )}
+        </main>
+      </div>
       {action && (
         <Editor
           action={action}
@@ -760,8 +778,9 @@ function App() {
       >
         <h2>
           <Trees />
-          VanRaksha
+          वन-Raksha
         </h2>
+        <h1>Officer sign-in</h1>
         <label>
           Officer email
           <input name="email" type="email" required />

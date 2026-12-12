@@ -1,4 +1,4 @@
-const cacheName = "vanraksha-community-3";
+const cacheName = "vanraksha-community-3-brand-hi";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {

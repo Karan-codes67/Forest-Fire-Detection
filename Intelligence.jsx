@@ -78,7 +78,14 @@ function createHeatLayer(points) {
           continue;
         const weight = 1 + Math.log1p(Math.max(0, Number(h.frp) || 0));
         const alpha = Math.min(0.65, 0.14 + weight * 0.08);
-        const grad = sctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, radius);
+        const grad = sctx.createRadialGradient(
+          pt.x,
+          pt.y,
+          0,
+          pt.x,
+          pt.y,
+          radius,
+        );
         grad.addColorStop(0, `rgba(0,0,0,${alpha})`);
         grad.addColorStop(1, "rgba(0,0,0,0)");
         sctx.fillStyle = grad;
@@ -250,7 +257,17 @@ function MapPanel({ data, reports, records, hot, select, zone, day }) {
           null,
           7,
         );
-  }, [data, records, reports, day, hot, basemap, showHeat, showDots, showWeather]);
+  }, [
+    data,
+    records,
+    reports,
+    day,
+    hot,
+    basemap,
+    showHeat,
+    showDots,
+    showWeather,
+  ]);
 
   return (
     <div className="map">
@@ -294,8 +311,8 @@ function MapPanel({ data, reports, records, hot, select, zone, day }) {
       <div ref={el} style={{ height: 480 }} />
       {failed && (
         <small>
-          Satellite/base tiles unavailable. Observation markers and heatmap remain
-          visible.
+          Satellite/base tiles unavailable. Observation markers and heatmap
+          remain visible.
         </small>
       )}
     </div>
@@ -469,7 +486,7 @@ export default function Intelligence({ records, save }) {
   const head = (
     <>
       <div className="row heading">
-        <h2>All-India fire intelligence</h2>
+        <h1>All-India fire intelligence</h1>
         <button disabled={busy} onClick={() => act(load)}>
           Refresh data
         </button>
@@ -478,6 +495,7 @@ export default function Intelligence({ records, save }) {
         {["Monitor", "Recovery", "Briefings"].map((k) => (
           <button
             key={k}
+            aria-pressed={tab === k}
             className={tab === k ? "" : "light"}
             onClick={() => open(k)}
           >
@@ -741,9 +759,9 @@ export default function Intelligence({ records, save }) {
                   </p>
                   <h3>Relative fire weather · seven days</h3>
                   <small>
-                    Choose a day to update all {sites.length} sites across India.
-                    Maximum temperature, minimum humidity, maximum wind and
-                    total precipitation shown below.
+                    Choose a day to update all {sites.length} sites across
+                    India. Maximum temperature, minimum humidity, maximum wind
+                    and total precipitation shown below.
                   </small>
                   {z.days.map((d, i) => (
                     <button

@@ -13,6 +13,7 @@ import {
 import { cloud, newId } from "./data";
 import { pending, enqueue, remove, flush, withoutPhoto } from "./outbox";
 import "./community.css";
+import { publicHindi } from "./publicHindi";
 
 const timeLabel = (t) => new Date(t * 1000).toLocaleString("en-IN");
 const localNow = () =>
@@ -49,7 +50,7 @@ export async function api(path, options = {}, privateCall = true) {
   return body;
 }
 
-function Picker({ pin, choose }) {
+function Picker({ pin, choose, t }) {
   const ref = useRef(),
     map = useRef();
   const [error, warn] = useState("");
@@ -96,26 +97,26 @@ function Picker({ pin, choose }) {
     <>
       <div className="picker" ref={ref} />
       <details>
-        <summary>Enter incident coordinates manually</summary>
+        <summary>{t("Enter incident coordinates manually")}</summary>
         <div className="buttons" onChange={() => choose(null)}>
           <label>
-            Latitude
+            {t("Latitude")}
             <input
               type="number"
               step="any"
               min="-90"
               max="90"
-              aria-label="Incident latitude"
+              aria-label={t("Incident latitude")}
             />
           </label>
           <label>
-            Longitude
+            {t("Longitude")}
             <input
               type="number"
               step="any"
               min="-180"
               max="180"
-              aria-label="Incident longitude"
+              aria-label={t("Incident longitude")}
             />
           </label>
           <button
@@ -132,12 +133,12 @@ function Picker({ pin, choose }) {
               warn("");
             }}
           >
-            Place pin
+            {t("Place pin")}
           </button>
         </div>
       </details>
       <div className="row">
-        <small>{pin ? pin.join(", ") : "Tap the map to place a pin"}</small>
+        <small>{pin ? pin.join(", ") : t("Tap the map to place a pin")}</small>
         <button
           className="light"
           type="button"
@@ -156,34 +157,59 @@ function Picker({ pin, choose }) {
           }
         >
           <LocateFixed />
-          Centre near me
+          {t("Centre near me")}
         </button>
       </div>
-      {error && <small>{error}</small>}
+      {error && <small>{t(error)}</small>}
     </>
   );
 }
 
-function Analysis({ ai }) {
+function Analysis({ ai, t = (value) => value, language = "en" }) {
   return (
     <div className="analysis">
-      <b>AI image review · {ai.status}</b>
+      <b>
+        {t("AI image review")} · {t(ai.status)}
+      </b>
       {ai.boxes.length > 0 && (
         <>
           <p>
             {ai.boxes
-              .map((b) => b.label + " " + b.confidence + "%")
+              .map((b) => t(b.label) + " " + b.confidence + "%")
               .join(" · ")}
           </p>
-          <p>Preliminary visual severity · {ai.severity}</p>
+          <p>
+            {t("Preliminary visual severity")} · {t(ai.severity)}
+          </p>
         </>
       )}
-      {ai.reason && <small>{ai.reason}</small>}
+      {ai.reason && (
+        <small>
+          {language === "hi"
+            ? t("An officer can review this photo.")
+            : ai.reason}
+        </small>
+      )}
     </div>
   );
 }
 
 export function Public() {
+  const [language, setLanguage] = useState(() => {
+    try {
+      return localStorage.getItem("public-language") === "hi" ? "hi" : "en";
+    } catch {
+      return "en";
+    }
+  });
+  const t = (label) =>
+    language === "hi" ? publicHindi[label] || label : label;
+  const setPublicLanguage = (next) => {
+    setLanguage(next);
+    try {
+      localStorage.setItem("public-language", next);
+    } catch {}
+  };
   const [kind, setKind] = useState(""),
     [note, describe] = useState(""),
     [location, locate] = useState("Approximate"),
@@ -254,42 +280,77 @@ export function Public() {
   }
   return (
     <>
-      <header>
+      <header className="public-header" lang={language}>
         <div className="bar">
           <h2>
             <Trees />
-            VanRaksha
+            वन-Raksha
           </h2>
-          <a href="#officer">
-            Officer sign-in <ChevronRight />
-          </a>
+          <div className="public-header-actions">
+            <div
+              className="language-toggle"
+              role="group"
+              aria-label="Language / भाषा"
+            >
+              <button
+                type="button"
+                lang="en"
+                aria-pressed={language === "en"}
+                onClick={() => setPublicLanguage("en")}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                lang="hi"
+                aria-pressed={language === "hi"}
+                onClick={() => setPublicLanguage("hi")}
+              >
+                हिन्दी
+              </button>
+            </div>
+            <a href="#officer">
+              {t("Officer sign-in")} <ChevronRight />
+            </a>
+          </div>
         </div>
       </header>
-      <main className="citizen">
+      <main className="citizen" lang={language}>
         {delivered.length > 0 && (
           <p role="status">
-            Queued reports received for review · {delivered.join(", ")}
+            {t("Queued reports received for review")} · {delivered.join(", ")}
           </p>
         )}
         {queue.length > 0 && (
           <small>
-            Pending reports stay in this browser. SMS opens a draft only. Choose
-            a recipient and send it yourself if mobile service is available.
+            {t(
+              "Pending reports stay in this browser. SMS opens a draft only. Choose a recipient and send it yourself if mobile service is available.",
+            )}
           </small>
         )}
         {queue.map((item) => (
           <div className="notice" key={item.id}>
-            <b>Saved on this device · Delivery pending</b>
+            <b>{t("Saved on this device · Delivery pending")}</b>
             <p>
-              {item.kind} · {new Date(item.observed).toLocaleString()} ·{" "}
-              {item.id.slice(0, 8)}
+              {t(item.kind)} ·{" "}
+              {new Date(item.observed).toLocaleString(
+                language === "hi" ? "hi-IN" : "en-IN",
+              )}{" "}
+              · {item.id.slice(0, 8)}
             </p>
             <p>
-              {item.failure ||
-                "Keep this page open or reopen it when connected to retry."}
+              {item.failure
+                ? language === "hi"
+                  ? t("Delivery failed. Check your details and photo.")
+                  : item.failure
+                : t(
+                    "Keep this page open or reopen it when connected to retry.",
+                  )}
             </p>
             <div className="buttons">
-              {!item.failure && <button onClick={sync}>Retry delivery</button>}
+              {!item.failure && (
+                <button onClick={sync}>{t("Retry delivery")}</button>
+              )}
               {item.failure && item.photo && (
                 <button
                   onClick={async () => {
@@ -297,7 +358,7 @@ export function Public() {
                     await sync();
                   }}
                 >
-                  Retry without photo
+                  {t("Retry without photo")}
                 </button>
               )}
               <a
@@ -317,18 +378,18 @@ export function Public() {
                   )
                 }
               >
-                Draft SMS
+                {t("Draft SMS")}
               </a>
               <button
                 className="light"
                 onClick={async () => {
-                  if (window.confirm("Discard this pending local copy?")) {
+                  if (window.confirm(t("Discard this pending local copy?"))) {
                     await remove(item.id);
                     await sync();
                   }
                 }}
               >
-                Discard
+                {t("Discard")}
               </button>
             </div>
           </div>
@@ -343,59 +404,71 @@ export function Public() {
               when(localNow());
             }}
           >
-            New report
+            {t("New report")}
           </button>
         ) : receipt ? (
           <section>
             <CheckCircle />
-            <h1>Report received</h1>
-            <p>Saved for officer review · {receipt.id}</p>
-            {receipt.ai && <Analysis ai={receipt.ai} />}
+            <h1>{t("Report received")}</h1>
+            <p>
+              {t("Saved for officer review")} · {receipt.id}
+            </p>
+            {receipt.ai && (
+              <Analysis ai={receipt.ai} t={t} language={language} />
+            )}
             <button onClick={() => locationReload()}>
-              Make another report
+              {t("Make another report")}
             </button>
           </section>
         ) : (
           <>
-            <h1>Report fire or smoke</h1>
-            <p>
-              Choose what you see, mark the incident and leave a contact number.
-            </p>
+            <div className="report-intro">
+              <Flame aria-hidden="true" />
+              <h1>{t("Report fire or smoke")}</h1>
+              <p>
+                {t(
+                  "Choose what you see, mark the incident and leave a contact number.",
+                )}
+              </p>
+            </div>
             <div className="notice">
-              Local demonstration only. For immediate danger, contact emergency
-              services directly.
+              {t(
+                "Local demonstration only. For immediate danger, contact emergency services directly.",
+              )}
             </div>
             {!kind ? (
               <div className="quick">
                 {["Fire", "Smoke"].map((k) => (
                   <button key={k} onClick={() => setKind(k)}>
                     {k === "Fire" ? <Flame /> : <Cloud />}
-                    {k === "Fire" ? "Report a Fire" : "Report Smoke"}
+                    {k === "Fire" ? t("Report a Fire") : t("Report Smoke")}
                   </button>
                 ))}
                 <button className="light" onClick={() => setKind("Both")}>
-                  Both fire and smoke
+                  {t("Both fire and smoke")}
                 </button>
                 <button className="light" onClick={() => setKind("Unsure")}>
-                  I’m unsure
+                  {t("I’m unsure")}
                 </button>
               </div>
             ) : (
               <form className="publicForm" onSubmit={submit}>
                 <label>
-                  What did you see?
+                  {t("What did you see?")}
                   <select
                     name="kind"
                     value={kind}
                     onChange={(e) => setKind(e.target.value)}
                   >
                     {["Fire", "Smoke", "Both", "Unsure"].map((k) => (
-                      <option key={k}>{k}</option>
+                      <option key={k} value={k}>
+                        {t(k)}
+                      </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  Mobile number
+                  {t("Mobile number")}
                   <input
                     name="phone"
                     type="tel"
@@ -403,19 +476,20 @@ export function Public() {
                     pattern="[0-9]{10}"
                     required
                     placeholder="1234567890"
-                    title="Enter 10 digits"
+                    title={t("Enter 10 digits")}
                   />
                 </label>
                 <small>
-                  Demo verification only · Use 1234567890 for testing. No OTP is
-                  sent. Officers can use this number to call you.
+                  {t(
+                    "Demo verification only · Use 1234567890 for testing. No OTP is sent. Officers can use this number to call you.",
+                  )}
                 </small>
                 <h3>
                   <MapPin />
-                  Where is the incident?
+                  {t("Where is the incident?")}
                 </h3>
                 <select
-                  aria-label="Location accuracy"
+                  aria-label={t("Location accuracy")}
                   name="location"
                   value={location}
                   onChange={(e) => {
@@ -423,13 +497,17 @@ export function Public() {
                     confirm(false);
                   }}
                 >
-                  <option value="Approximate">Approximate location</option>
-                  <option value="Exact">Exact location</option>
-                  <option value="Unknown">Unknown / landmark only</option>
+                  <option value="Approximate">
+                    {t("Approximate location")}
+                  </option>
+                  <option value="Exact">{t("Exact location")}</option>
+                  <option value="Unknown">
+                    {t("Unknown / landmark only")}
+                  </option>
                 </select>
                 {location !== "Unknown" && (
                   <>
-                    <Picker pin={pin} choose={choose} />
+                    <Picker pin={pin} choose={choose} t={t} />
                     <label className="tick">
                       <input
                         type="checkbox"
@@ -438,22 +516,22 @@ export function Public() {
                         checked={confirmed}
                         onChange={(e) => confirm(e.target.checked)}
                       />
-                      This pin marks the incident
+                      {t("This pin marks the incident")}
                     </label>
                   </>
                 )}
                 <div className="pair">
                   <label>
-                    Village or area
+                    {t("Village or area")}
                     <input name="area" maxLength={120} />
                   </label>
                   <label>
-                    Nearby landmark
+                    {t("Nearby landmark")}
                     <input name="landmark" maxLength={120} />
                   </label>
                 </div>
                 <label>
-                  Approximate observation time
+                  {t("Approximate observation time")}
                   <input
                     type="datetime-local"
                     required
@@ -461,7 +539,7 @@ export function Public() {
                     onChange={(e) => when(e.target.value)}
                   />
                 </label>
-                <strong>Quick description · optional</strong>
+                <strong>{t("Quick description · optional")}</strong>
                 {[
                   "I can see a fire. I need help.",
                   "I can see smoke coming from an area. Please verify the situation.",
@@ -471,32 +549,39 @@ export function Public() {
                     key={msg}
                     className="light"
                     onClick={() => {
-                      describe(msg);
+                      describe(t(msg));
                       setKind(i ? "Smoke" : "Fire");
                     }}
                   >
-                    {msg}
+                    {t(msg)}
                   </button>
                 ))}
                 <textarea
-                  aria-label="Description"
+                  aria-label={t("Description")}
                   name="note"
                   maxLength={600}
-                  placeholder="Or enter a short description"
+                  placeholder={t("Or enter a short description")}
                   value={note}
                   onChange={(e) => describe(e.target.value)}
                 />
                 <label>
-                  Photo · optional, up to 8 MB
+                  {t("Photo · optional, up to 8 MB")}
                   <input
                     type="file"
                     name="photo"
                     accept="image/jpeg,image/png,image/webp"
                   />
                 </label>
-                {error && <div role="alert">{error}</div>}
+                {error && (
+                  <div role="alert">
+                    {language === "hi"
+                      ? publicHindi[error] ||
+                        t("Could not save this report. Try again.")
+                      : error}
+                  </div>
+                )}
                 <button disabled={busy}>
-                  {busy ? "Checking and saving…" : "Submit report"}
+                  {busy ? t("Checking and saving…") : t("Submit report")}
                 </button>
               </form>
             )}
@@ -719,6 +804,7 @@ export function Inbox() {
           {[false, true].map((v) => (
             <button
               key={String(v)}
+              aria-pressed={v === closed}
               className={v === closed ? "" : "light"}
               onClick={() => filter(v)}
             >
