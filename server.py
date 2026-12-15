@@ -8,6 +8,7 @@ from flask import Flask, request, jsonify, abort, g, Response
 from werkzeug.exceptions import HTTPException
 import requests
 import intelligence
+import reporter_auth
 from detection import analyze, decode, fingerprint
 
 root = Path(__file__).resolve().parent
@@ -47,6 +48,12 @@ def setup():
         create index if not exists case_reports on reports(case_id);
         create table if not exists history(case_id text references cases(id),actor text,stamp real,status text,note text);
         create table if not exists limits(client text,stamp real);
+        """)
+        db.executescript("""
+        create table if not exists deployment(case_id text primary key references cases(id),
+            team text, personnel integer, vehicles integer, equipment text);
+        create table if not exists delivery_seen(actor text, report_id text references reports(id),
+            primary key(actor,report_id));
         """)
         intelligence.setup(db)
 
@@ -140,9 +147,33 @@ def related(a,b):
     return distance<1000 and (compatible or text or similar(a["fingerprint"],b["fingerprint"]))
 
 
+reporter = reporter_auth.register(app,settings,private,connection)
+
+@app.get("/api/deliveries")
+@officer
+def deliveries():
+    with connection() as db:
+        rows=db.execute("""select id,case_id,created,json_extract(info,'$.kind') as kind, json_extract(info,'$.lat') as lat, json_extract(info,'$.lng') as lng
+        from reports where json_extract(info,'$.offline')=1
+        and not exists(select 1 from delivery_seen where actor=? and report_id=reports.id)
+        order by created desc""",(g.actor,))
+        return jsonify(items=[dict(row) for row in rows])
+
+@app.post("/api/deliveries/<key>")
+@officer
+def seen(key):
+    with connection(True) as db:
+        db.execute("insert or ignore into delivery_seen select ?,id from reports where id=?",(g.actor,key))
+    return jsonify(saved=True)
+
 @app.post("/api/reports")
 def intake():
+    verified=reporter()
+    if not verified:
+        abort(401,"Please sign in by phone again.")
     form=request.form
+    if verified!=form.get("phone"):
+        abort(403,"Sign in with the original phone number.")
     phone=form.get("phone","").strip()
     if not re.fullmatch("[0-9]{10}",phone):
         abort(400,"Enter a 10-digit mobile number.")
@@ -189,7 +220,7 @@ def intake():
         except Exception:
             logging.exception("Inference failed")
             ai={"status":"ANALYSIS UNAVAILABLE","boxes":[],"reason":"Manual review required."}
-    info.update(lat=lat,lng=lng,observed=observed,savedAt=saved,ai=ai,photo=bool(raw))
+    info.update(offline=form.get("offline")=="yes",lat=lat,lng=lng,observed=observed,savedAt=saved,ai=ai,photo=bool(raw))
     now=time.time()
     with connection(True) as db:
         if db.execute("select 1 from reports where id=?",(key,)).fetchone():
@@ -218,6 +249,8 @@ def inbox():
         db.execute("begin")
         cases=[dict(row) for row in db.execute("select * from cases where merged is null order by rowid desc")]
         for case in cases:
+            deployment=db.execute("select * from deployment where case_id=?",(case["id"],)).fetchone()
+            case["deployment"]=dict(deployment) if deployment else {}
             case["items"]=reports(db,case["id"])
             case["count"],_=summarize(case["items"],case["status"])
             case["history"]=[dict(h) for h in db.execute("select * from history where case_id=? order by stamp",(case["id"],))]
@@ -242,9 +275,9 @@ def update(key):
         other=change.get("merge")
         if other:
             target=db.execute("select * from cases where id=? and merged is null",(other,)).fetchone()
-            if not target or other==key or target["status"]!="NEW REPORT" or target["version"]!=change.get("otherVersion") or not any(
+            if not target or other==key or target["status"] not in ("NEW REPORT",case["status"]) or target["version"]!=change.get("otherVersion") or not any(
                     related(x,y) for x in reports(db,key) for y in reports(db,other)):
-                abort(409,"Only a matching new report can be linked. Refresh the inbox.")
+                abort(409,"Link a matching new report or an active case with the same status. Refresh the inbox.")
             db.execute("update cases set merged=? where id=?",(key,other))
             for table in ("reports","history"):
                 db.execute(f"update {table} set case_id=? where case_id=?",(key,other))
@@ -252,6 +285,14 @@ def update(key):
             note="Linked "+other
         elif status not in statuses[1:] or (status=="RESOLVED" and change.get("confirm") is not True):
             abort(400,"Confirm the status change.")
+        if status=="RESOLVED":
+            team=change.get("team","")
+            equipment=change.get("equipment","")
+            counts=[change.get(k) for k in ("personnel","vehicles")]
+            if any(not isinstance(v,str) or len(v)>200 for v in (team,equipment)) or any(
+                n is not None and (type(n) is not int or not 0<=n<=100000) for n in counts):
+                abort(400,"Check team and resource quantities.")
+            db.execute("insert into deployment values(?,?,?,?,?)",(key,team.strip(),*counts,equipment.strip()))
         _,priority=summarize(reports(db,key),status)
         db.execute("update cases set status=?,priority=?,version=version+1 where id=?",(status,priority,key))
         db.execute("insert into history values(?,?,?,?,?)",(key,g.actor,time.time(),status,note))

@@ -125,7 +125,7 @@ function createHeatLayer(points) {
   return new HeatLayer();
 }
 
-function MapPanel({ data, reports, records, hot, select, zone, day }) {
+function MapPanel({ data, reports, records, hot, select, zone, day, focus }) {
   const el = useRef(),
     mapRef = useRef(),
     baseRef = useRef(),
@@ -180,6 +180,18 @@ function MapPanel({ data, reports, records, hot, select, zone, day }) {
         .addTo(base);
     }
   }, [basemap]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focus) return;
+    const point = [focus.lat, focus.lng];
+    fittedRef.current = true;
+    setShowHeat(true);
+    map.setView(point, 10);
+    const marker = L.marker(point).bindPopup("Reported location").addTo(map);
+    el.current.scrollIntoView({ block: "nearest" });
+    return () => marker.remove();
+  }, [focus]);
 
   useEffect(() => {
     const m = mapRef.current,
@@ -434,7 +446,7 @@ function Recovery({ record, history, load }) {
     </section>
   );
 }
-export default function Intelligence({ records, save }) {
+export default function Intelligence({ records, save, focus }) {
   const [data, set] = useState(null),
     [msg, tell] = useState(""),
     [busy, lock] = useState(false),
@@ -444,6 +456,9 @@ export default function Intelligence({ records, save }) {
     [range, period] = useState(7),
     [forest, choose] = useState(""),
     [tab, open] = useState("Monitor");
+  useEffect(() => {
+    if (focus) open("Monitor");
+  }, [focus]);
   async function load() {
     const [intel, inbox] = await Promise.all([
       api("intelligence"),
@@ -639,7 +654,7 @@ export default function Intelligence({ records, save }) {
                 <option value="0">Latest 8,000 saved</option>
               </select>
             </div>
-            <MapPanel {...{ data, reports, records, hot, select, zone, day }} />
+            <MapPanel {...{ data, reports, records, hot, select, zone, day, focus }} />
             <p>
               Heat / Orange · VIIRS thermal　 Blue · public reports　 Green ·
               forest incidents　 Large circles · weather outlook

@@ -194,7 +194,7 @@ function Analysis({ ai, t = (value) => value, language = "en" }) {
   );
 }
 
-export function Public() {
+export function Public({ dedicated, phone, mode, logout }) {
   const [language, setLanguage] = useState(() => {
     try {
       return localStorage.getItem("public-language") === "hi" ? "hi" : "en";
@@ -224,16 +224,17 @@ export function Public() {
   const [delivered, setDelivered] = useState([]);
   async function sync() {
     try {
-      setQueue(await pending());
-      const sent = await flush();
-      setQueue(await pending());
+      setQueue(await pending(phone));
+      const sent = await flush(phone);
+      setQueue(await pending(phone));
       const receipt = sent.find((r) => r.id === id.current);
       if (sent.length)
         setDelivered(
           sent.filter((r) => r.id !== id.current).map((r) => r.id.slice(0, 8)),
         );
       if (receipt) done(receipt);
-    } catch {
+    } catch (e) {
+      if (e.message === "login") return logout();
       warn("Device storage unavailable. Check browser permissions.");
     }
   }
@@ -309,13 +310,28 @@ export function Public() {
                 हिन्दी
               </button>
             </div>
-            <a href="#officer">
-              {t("Officer sign-in")} <ChevronRight />
-            </a>
+            {dedicated ? (
+              <small className="civilian-label">
+                {language === "hi" ? "नागरिक सूचना" : "Civilian reporting"}
+              </small>
+            ) : (
+              <a href="#officer">
+                {t("Officer sign-in")} <ChevronRight />
+              </a>
+            )}
           </div>
         </div>
       </header>
       <main className="citizen" lang={language}>
+        <Helpline hindi={language === "hi"} />
+        <div className="row">
+          <small>
+            {mode === "demo" ? "Demo OTP · " : ""}+91 ••••••{phone.slice(-4)}
+          </small>
+          <button className="light" onClick={logout}>
+            {language === "hi" ? "लॉग आउट" : "Sign out"}
+          </button>
+        </div>
         {delivered.length > 0 && (
           <p role="status">
             {t("Queued reports received for review")} · {delivered.join(", ")}
@@ -471,6 +487,8 @@ export function Public() {
                   {t("Mobile number")}
                   <input
                     name="phone"
+                    readOnly
+                    value={phone}
                     type="tel"
                     inputMode="numeric"
                     pattern="[0-9]{10}"
@@ -479,11 +497,6 @@ export function Public() {
                     title={t("Enter 10 digits")}
                   />
                 </label>
-                <small>
-                  {t(
-                    "Demo verification only · Use 1234567890 for testing. No OTP is sent. Officers can use this number to call you.",
-                  )}
-                </small>
                 <h3>
                   <MapPin />
                   {t("Where is the incident?")}
@@ -743,12 +756,13 @@ function Photo({ item }) {
   );
 }
 
-export function Inbox() {
+export function Inbox({ focus }) {
   const [data, set] = useState(null),
     [id, select] = useState(""),
     [closed, filter] = useState(false),
     [error, warn] = useState(""),
     [busy, lock] = useState(false);
+  const firstFocus = useRef(true);
   const serial = useRef(0);
   async function refresh() {
     const ticket = ++serial.current;
@@ -756,6 +770,17 @@ export function Inbox() {
       const response = await api("cases");
       if (ticket === serial.current) {
         set(response);
+        if (focus && firstFocus.current) {
+          const target = response.cases.find((c) =>
+            c.items.some((r) => r.id === focus),
+          );
+          if (target) {
+            select(target.id);
+            filter(target.status === "RESOLVED");
+            firstFocus.current = false;
+            return;
+          }
+        }
         select(
           (previous) =>
             previous ||
@@ -841,8 +866,15 @@ export function Inbox() {
                   {r.items[0].area || r.items[0].landmark || r.id.slice(0, 8)}
                 </b>
                 <small>
-                  {r.status} · {r.count} distinct contacts
+                  {r.status} · {r.items.length}{" "}
+                  {r.items.length === 1 ? "report" : "reports"} · {r.count}{" "}
+                  distinct {r.count === 1 ? "contact" : "contacts"}
                 </small>
+                {!closed && r.matches.length > 0 && (
+                  <strong style={{ color: "#96500b" }}>
+                    Possible match · Review
+                  </strong>
+                )}
                 <small>{timeLabel(r.items[0].created)}</small>
                 <small>
                   {r.items[0].ai.status} ·{" "}
@@ -856,6 +888,45 @@ export function Inbox() {
               <h2>{c.status}</h2>
               <b>{c.priority} priority</b>
             </div>
+            {!closed && (
+              <>
+                {cases
+                  .filter((d) => c.matches.includes(d.id))
+                  .map((d) => (
+                    <div key={d.id} className="notice">
+                      Possible match · {d.status} · {d.items[0].kind} ·{" "}
+                      {d.items[0].area} · {timeLabel(d.items[0].observed)} ·{" "}
+                      {d.items[0].note}
+                      {d.status !== "NEW REPORT" && d.status !== c.status && (
+                        <small>
+                          {c.status === "NEW REPORT"
+                            ? "Open the other incident to link this new report."
+                            : "Review the different verification decisions before linking."}
+                        </small>
+                      )}
+                      <div className="buttons">
+                        <button className="light" onClick={() => select(d.id)}>
+                          Inspect
+                        </button>
+                        <button
+                          disabled={
+                            busy ||
+                            (d.status !== "NEW REPORT" && d.status !== c.status)
+                          }
+                          onClick={() =>
+                            window.confirm(
+                              "Link all reports and decision history to this incident? This keeps its current status.",
+                            ) &&
+                            update({ merge: d.id, otherVersion: d.version })
+                          }
+                        >
+                          Link reports
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </>
+            )}
             <small>Incident {c.id}</small>
             <p>
               {c.items.length} reports · {c.count} estimated independent
@@ -877,7 +948,8 @@ export function Inbox() {
                 </a>{" "}
                 · Mock verification
                 <small>
-                  Observed {timeLabel(item.observed)} ·{" "}
+                  {item.offline && <b>Delivered after reconnect · </b>}Observed{" "}
+                  {timeLabel(item.observed)} ·{" "}
                   {item.savedAt && (
                     <>Saved on device {timeLabel(item.savedAt)} · </>
                   )}
@@ -890,33 +962,6 @@ export function Inbox() {
             ))}
             {!closed && (
               <>
-                {cases
-                  .filter(
-                    (d) =>
-                      c.matches.includes(d.id) && d.status === "NEW REPORT",
-                  )
-                  .map((d) => (
-                    <div key={d.id} className="notice">
-                      Possible match · {d.items[0].kind} · {d.items[0].area} ·{" "}
-                      {timeLabel(d.items[0].observed)} · {d.items[0].note}
-                      <div className="buttons">
-                        <button className="light" onClick={() => select(d.id)}>
-                          Inspect
-                        </button>
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            window.confirm(
-                              "Group these reports under this incident?",
-                            ) &&
-                            update({ merge: d.id, otherVersion: d.version })
-                          }
-                        >
-                          Link reports
-                        </button>
-                      </div>
-                    </div>
-                  ))}
                 <form
                   key={c.version}
                   className="decision"
@@ -945,6 +990,37 @@ export function Inbox() {
                     Decision or resolution note · optional
                     <textarea name="note" maxLength="600" />
                   </label>
+                  <details>
+                    <summary>
+                      Team and resources used · saved on resolution
+                    </summary>
+                    <label>
+                      Response team
+                      <input name="team" maxLength={200} />
+                    </label>
+                    <div className="pair">
+                      {["personnel", "vehicles"].map((key) => (
+                        <label key={key}>
+                          {key === "vehicles" ? "Vehicles" : "Personnel"}
+                          <input
+                            name={key}
+                            type="number"
+                            min="0"
+                            max="100000"
+                            step="1"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <label>
+                      Equipment and quantities
+                      <input
+                        name="equipment"
+                        maxLength={200}
+                        placeholder="e.g. 2 pumps"
+                      />
+                    </label>
+                  </details>
                   <div className="buttons">
                     <button disabled={busy}>Save status</button>
                     <button
@@ -957,8 +1033,21 @@ export function Inbox() {
                           window.confirm(
                             "Mark this incident as resolved and move it to Resolved?",
                           )
-                        )
-                          update({ status: "RESOLVED", note, confirm: true });
+                        ) {
+                          if (!e.currentTarget.form.reportValidity()) return;
+                          const f = new FormData(e.currentTarget.form);
+                          const count = (k) =>
+                            f.get(k) === "" ? null : Number(f.get(k));
+                          update({
+                            status: "RESOLVED",
+                            note,
+                            confirm: true,
+                            team: f.get("team"),
+                            equipment: f.get("equipment"),
+                            personnel: count("personnel"),
+                            vehicles: count("vehicles"),
+                          });
+                        }
                       }}
                     >
                       Mark as Resolved
@@ -980,5 +1069,208 @@ export function Inbox() {
         </div>
       )}
     </>
+  );
+}
+function Helpline({ hindi }) {
+  return (
+    <div className="call-forest">
+      <a href="tel:1926">
+        <Phone /> {hindi ? "गोवा वन हेल्पलाइन" : "Goa forest helpline"} · 1926
+      </a>
+      <small>
+        {hindi
+          ? "कॉल के लिए मोबाइल नेटवर्क चाहिए। इंटरनेट की आवश्यकता नहीं है।"
+          : "Voice service required. You can call without internet."}
+      </small>
+    </div>
+  );
+}
+
+export function PhoneLogin({ dedicated }) {
+  const [session, set] = useState(null),
+    [number, enter] = useState(""),
+    [sent, wait] = useState(false),
+    [demoCode, setDemoCode] = useState(null),
+    [error, warn] = useState(""),
+    [busy, lock] = useState(false);
+  const [hi, language] = useState(
+    () => localStorage.getItem("public-language") === "hi",
+  );
+  const copy = (en, hindi) => (hi ? hindi : en);
+  const send = (body) =>
+    api(
+      "phone",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      false,
+    );
+  function cache(value) {
+    set(value);
+    if (value?.phone)
+      localStorage.setItem(
+        "phone-session",
+        JSON.stringify({ ...value, expires: Date.now() + 86400000 }),
+      );
+    else localStorage.removeItem("phone-session");
+  }
+  useEffect(() => {
+    let active = true;
+    api("phone", {}, false)
+      .then((value) => {
+        if (!active) return;
+        set(value);
+        if (!value.phone) localStorage.removeItem("phone-session");
+      })
+      .catch(() => {
+        if (!active) return;
+        const saved = JSON.parse(
+          localStorage.getItem("phone-session") || "null",
+        );
+        set(saved?.expires > Date.now() ? saved : { mode: "offline" });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function logout() {
+    try {
+      await send({ logout: true });
+    } catch {
+      window.alert(
+        copy("Reconnect to sign out.", "लॉग आउट करने के लिए इंटरनेट से जुड़ें।"),
+      );
+      return;
+    }
+    cache({ mode: session.mode });
+    wait(false);
+    enter("");
+    warn("");
+  }
+  async function submit(e) {
+    e.preventDefault();
+    const code = new FormData(e.currentTarget).get("code");
+    lock(true);
+    warn("");
+    try {
+      const value = await send({ phone: number, ...(sent ? { code } : {}) });
+      if (value.phone) cache(value);
+      else {
+        setDemoCode(value.mode === "demo" ? value.demo_code : null);
+        wait(true);
+      }
+    } catch (err) {
+      warn(copy(err.message, "नंबर, नेटवर्क और OTP जाँचकर फिर से कोशिश करें।"));
+    } finally {
+      lock(false);
+    }
+  }
+  if (session?.phone)
+    return (
+      <Public
+        key={session.phone}
+        dedicated={dedicated}
+        phone={session.phone}
+        mode={session.mode}
+        logout={logout}
+      />
+    );
+  return (
+    <main className="citizen" lang={hi ? "hi" : "en"}>
+      <div className="row">
+        <h2>
+          <Trees /> वन-Raksha
+        </h2>
+        <button
+          className="light"
+          onClick={() => {
+            localStorage.setItem("public-language", hi ? "en" : "hi");
+            language(!hi);
+          }}
+        >
+          {hi ? "English" : "हिन्दी"}
+        </button>
+      </div>
+      <Helpline hindi={hi} />
+      <form className="publicForm" onSubmit={submit}>
+          {sent && demoCode && (
+            <p role="status">{copy("Local demo code", "डेमो कोड")} <strong>{demoCode}</strong></p>
+          )}
+        <h1>{copy("Mobile sign-in", "मोबाइल से लॉग इन करें")}</h1>
+        {session?.mode === "demo" && (
+          <div className="notice">
+            {copy(
+              "Local demo only. Read the code in the server terminal. No SMS is sent.",
+              "केवल डेमो। कोड सर्वर की स्क्रीन पर देखें। SMS नहीं भेजा जाएगा।",
+            )}
+          </div>
+        )}
+        {session?.mode === "unavailable" && (
+          <p role="alert">
+            {copy("SMS sign-in needs provider setup.", "SMS सेवा उपलब्ध नहीं है।")}
+          </p>
+        )}
+        {session?.mode === "offline" && (
+          <button type="button" onClick={() => window.location.reload()}>
+            {copy("Reconnect and retry", "इंटरनेट से जुड़कर फिर कोशिश करें")}
+          </button>
+        )}
+        <label>
+          {copy("Indian mobile number", "मोबाइल नंबर")} (+91)
+          <input
+            type="tel"
+            autoComplete="tel-national"
+            inputMode="numeric"
+            required
+            pattern="[6-9][0-9]{9}"
+            maxLength="10"
+            value={number}
+            onChange={(e) => enter(e.target.value)}
+            readOnly={sent || busy}
+          />
+        </label>
+        {sent && (
+          <>
+            <label>
+              {copy("One-time code", "OTP")}
+              <input
+                required
+                name="code"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9]{4,10}"
+              />
+            </label>
+            <button
+              type="button"
+              className="light"
+              disabled={busy}
+              onClick={() => {
+                wait(false);
+                warn("");
+              }}
+            >
+              {copy(
+                "Change number or request another code",
+                "नंबर बदलें या नया OTP लें",
+              )}
+            </button>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button disabled={busy || !["demo", "sms"].includes(session?.mode)}>
+          {busy
+            ? "…"
+            : sent
+              ? copy("Verify and continue", "OTP जाँचें और आगे बढ़ें")
+              : copy("Get OTP", "OTP प्राप्त करें")}
+        </button>
+        {!dedicated && (
+          <a href="#officer">{copy("Officer sign-in", "अधिकारी लॉगिन")}</a>
+        )}
+      </form>
+    </main>
   );
 }

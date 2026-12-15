@@ -15,7 +15,6 @@ import {
   Radio,
   Inbox as InboxIcon,
   Flame,
-  ExternalLink,
   LogOut,
 } from "lucide-react";
 import {
@@ -416,10 +415,11 @@ function Editor({ action, record, records, save, cancel }) {
     </div>
   );
 }
-import { Public, Inbox } from "./Community";
+import { Deliveries, Summary } from "./OfficerSummary";
+import { PhoneLogin, Inbox } from "./Community";
 import Intelligence from "./Intelligence";
 import "./community.css";
-function Workspace({ user }) {
+function Workspace({ user, dedicated }) {
   const [community, showCommunity] = useState(Boolean(cloud));
   const [state, set] = useState(null),
     [id, select] = useState(""),
@@ -428,6 +428,8 @@ function Workspace({ user }) {
     [online, connect] = useState(navigator.onLine),
     [busy, lock] = useState(false);
   const [officer, switchOfficer] = useState("Officer A");
+  const [focus, focusReport] = useState(null);
+  const [heatmapFocus, setHeatmapFocus] = useState(null);
   const actor = user?.id || officer;
   const syncing = useRef(false);
   async function sync() {
@@ -507,13 +509,25 @@ function Workspace({ user }) {
               {cloud ? "Supabase" : "Local only"} ·{" "}
               {online ? "Online" : "Offline"}
             </span>
+            {cloud && (
+              <Deliveries
+                viewHeatmap={(report) => {
+                  setHeatmapFocus(report);
+                  showCommunity("intel");
+                }}
+                open={(id) => {
+                  focusReport(id);
+                  showCommunity(true);
+                }}
+              />
+            )}
             <button disabled={busy} onClick={sync}>
               <RefreshCw />
-              {pending.length} pending
+              {pending.length ? pending.length + " field uploads" : "Sync"}
             </button>
             {cloud ? (
               <button title={user.email} onClick={() => cloud.auth.signOut()}>
-                {user.email} · Sign out
+                <LogOut aria-hidden="true" /> Sign out
               </button>
             ) : (
               <select
@@ -535,7 +549,10 @@ function Workspace({ user }) {
             <button
               className={community === true ? "" : "light"}
               aria-pressed={community === true}
-              onClick={() => showCommunity(true)}
+              onClick={() => {
+                focusReport(null);
+                showCommunity(true);
+              }}
             >
               <InboxIcon aria-hidden="true" /> <span>Community reports</span>
             </button>
@@ -556,15 +573,24 @@ function Workspace({ user }) {
               <Radio aria-hidden="true" /> <span>Intelligence</span>
             </button>
           )}
-          <a href="#report">
-            <ExternalLink aria-hidden="true" /> <span>Public reporting</span>
-          </a>
+          {cloud && (
+            <button
+              className="summary-nav"
+              aria-pressed={community === "summary"}
+              onClick={() => showCommunity("summary")}
+            >
+              <ClipboardList />
+              Summary
+            </button>
+          )}
         </nav>
         <main className="officer-content">
-          {community === "intel" ? (
-            <Intelligence records={records} save={save} />
+          {community === "summary" ? (
+            <Summary records={records} />
+          ) : community === "intel" ? (
+            <Intelligence records={records} save={save} focus={heatmapFocus} />
           ) : community ? (
-            <Inbox />
+            <Inbox key={focus} focus={focus} />
           ) : (
             <>
               {error && (
@@ -762,7 +788,14 @@ function App() {
       return () => data.subscription.unsubscribe();
     }
   }, []);
-  if (route !== "#officer") return <Public />;
+  const dedicated = route === "#desk";
+  const officerView = dedicated || route === "#officer";
+  useEffect(() => {
+    document.title = officerView
+      ? "वन-Raksha | Officer dashboard"
+      : "वन-Raksha | Civilian reporting";
+  }, [officerView]);
+  if (!officerView) return <PhoneLogin dedicated={route === "#civilian"} />;
   if (session === undefined) return <p>Checking session…</p>;
   if (cloud && !session)
     return (
@@ -790,11 +823,17 @@ function App() {
           <input name="password" type="password" required />
         </label>
         <button>Sign in</button>
-        <a href="#report">Back to public reporting</a>
+        {!dedicated && <a href="#report">Back to public reporting</a>}
         {error}
       </form>
     );
-  return <Workspace key={session?.user.id} user={session?.user} />;
+  return (
+    <Workspace
+      dedicated={dedicated}
+      key={session?.user.id}
+      user={session?.user}
+    />
+  );
 }
 createRoot(document.getElementById("root")).render(<App />);
 if (import.meta.env.PROD && "serviceWorker" in navigator)

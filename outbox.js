@@ -15,27 +15,29 @@ async function run(action) {
     tx.onabort = () => reject(tx.error);
   });
 }
-export const pending = () => run((s) => s.getAll());
+export const pending = async (phone) =>
+  (await run((s) => s.getAll())).filter((entry) => entry.phone === phone);
 export const remove = (id) => run((s) => s.delete(id));
 export async function enqueue(data) {
   const entry = Object.fromEntries(data);
   if (!entry.photo?.size) delete entry.photo;
+  entry.offline = navigator.onLine ? "no" : "yes";
   entry.savedAt = new Date().toISOString();
   await run((s) => s.put(entry));
   return entry;
 }
 let sending;
-export function flush() {
+export function flush(phone) {
   if (sending) return sending;
-  sending = sendAll().finally(() => {
+  sending = sendAll(phone).finally(() => {
     sending = null;
   });
   return sending;
 }
-async function sendAll() {
+async function sendAll(phone) {
   const sent = [];
   if (!navigator.onLine) return sent;
-  for (const entry of await pending()) {
+  for (const entry of await pending(phone)) {
     if (entry.failure) continue;
     const data = new FormData();
     for (const [k, v] of Object.entries(entry)) data.append(k, v);
@@ -45,6 +47,7 @@ async function sendAll() {
         body: data,
         signal: AbortSignal.timeout(90000),
       });
+      if (res.status === 401 || res.status === 403) throw new Error("login");
       const result = await res.json();
       if (res.ok && result.id === entry.id) {
         await remove(entry.id);
@@ -53,7 +56,9 @@ async function sendAll() {
         entry.failure = result.error || "Please check your details.";
         await run((s) => s.put(entry));
       } else if (res.status === 429) break;
-    } catch {
+    } catch (e) {
+      if (e.message === "login") throw e;
+      await run((s) => s.put({ ...entry, offline: "yes" }));
       break;
     }
   }

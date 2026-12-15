@@ -247,3 +247,56 @@ body {
   background: #e6f6ed;
   color: #10382e;
 }
+
+.public-header .civilian-label { color: #d8f3e6; font-weight: 600; }
+.public-header-actions:has(.civilian-label) { flex-direction: row-reverse; }
+@media (max-width: 620px) {
+  .public-header-actions:has(.civilian-label) { width: 100%; justify-content: space-between; }
+  .citizen { padding-top: 10px; }
+  .citizen .report-intro { padding: 18px; }
+  .citizen .quick button:nth-child(-n+2) { min-height: 102px; font-size: 18px; }
+}
+@media (min-width: 891px) and (max-width: 1160px) {
+  .officer-shell { grid-template-columns: 1fr; }
+  .officer-nav { display: flex; min-height: auto; padding: 8px; z-index: 1100; }
+  .officer-nav .nav-label { display: none; }
+  .officer-content .layout > aside { top: 70px; }
+}
+.call-forest {margin:16px 0}
+.call-forest a {display:flex;align-items:center;justify-content:center;gap:10px;background:#993525;color:white;font-weight:700;border-radius:10px;text-decoration:none;padding:14px;margin-bottom:5px}
+.arrival section {position:absolute;right:3vw;top:100%;width:min(420px,94vw);color:#18392e;max-height:60vh;overflow:auto}
+.officer-header {position:relative;z-index:1200}
+.summary-table {overflow:auto}
+.summary-table table {border-collapse:collapse;text-align:left;font-size:14px}
+.summary-table th,.summary-table td {padding:10px;border-bottom:1px solid #dce8e1;min-width:94px;overflow-wrap:normal}
+.summary-table th {background:#edf6f1}
+
+.officer-shell .officer-nav button.summary-nav {
+  background: #eeeafa;
+  color: #533685;
+}
+.officer-shell .officer-nav button.summary-nav[aria-pressed="true"] {
+  background: #e1d5f8;
+  color: #47246f;
+  box-shadow: inset 3px 0 #7850ae;
+}
+.summary-chart {
+  margin: 0 0 1.25rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid #ded5ef;
+  border-radius: 1rem;
+  background: linear-gradient(130deg, #fff, #f5f0fd);
+}
+.summary-chart h2 { margin: 0 0 1rem; }
+.summary-chart-body { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem 2.5rem; }
+.summary-pie { width: min(100%, 12rem); aspect-ratio: 1; border-radius: 50%; border: 3px solid white; }
+.summary-chart ul { list-style: none; margin: 0; padding: 0; }
+.summary-chart li {
+  display: grid;
+  grid-template-columns: .75rem minmax(0, 1fr) 2ch 4ch;
+  align-items: center;
+  gap: .65rem;
+  padding: .45rem 0;
+  font-size: .9rem;
+}
+.summary-swatch { width: .75rem; height: .75rem; border-radius: 50%; }
