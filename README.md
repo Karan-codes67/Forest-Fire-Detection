@@ -1,18 +1,47 @@
-# VanRaksha — Fire and smoke reporting
+# वन-Raksha
 
-## Run on this computer
+![VanRaksha • Goa University Hackathon 2026 • From forest fire alert to verified recovery](docs/forest.svg)
 
-In PowerShell from the outputs directory, run the command below if the server has stopped.
+**वन-Raksha helps forest officers connect eyewitness reports with satellite hotspots and follow a fire through recovery.** Built at the 2026 Goa University Hackathon, the prototype pairs an English and Hindi reporting app with a shared officer dashboard.
+
+[Quick start](#quick-start) · [Try the offline demo](#try-the-offline-demo) · [Architecture](#architecture) · [Presentation](VanRaksha-Presentation.pptx)
+
+## Two views of the same incident
+
+<table>
+<tr><th width="27%">Civilian reporting</th><th>Officer dashboard</th></tr>
+<tr>
+<td valign="top"><img src="docs/citizen.png" alt="Mobile view with Hindi and English controls, the Goa forest helpline and large fire and smoke buttons"></td>
+<td valign="top"><img src="docs/officer.png" alt="Officer summary showing ten example incidents grouped by verification status"><p>Officers can review individual submissions, compare nearby hotspots and see how long cases took to resolve. The summary also shows recorded teams, personnel, vehicles and equipment.</p></td>
+</tr>
+</table>
+
+*Screenshots from the local build using sample data.*
+
+### What happens when a witness loses signal?
+
+A witness sees smoke across a valley at 3:10 pm. They place the pin on the opposite hillside, attach a photo and submit offline. Their phone reconnects at 3:45 pm.
+
+1. **The original observation time survives.** IndexedDB keeps the report and photo on the device. The app retries delivery with the same submission ID.
+2. **The officer gets a notification on delivery.** With a confirmed pin, **View on heatmap** opens the reported area alongside NASA FIRMS satellite observations. Reports with unknown locations stay available for manual review.
+3. **The officer checks the evidence.** The dashboard suggests related reports using location, observation time and similarity. Linking keeps the original submissions and decision history.
+4. **Follow-up continues after containment.** The forest incident workflow requires independent confirmation for closure. Later visits record vegetation, erosion and spring conditions. Officers can review suspected reignition and compare satellite imagery over time.
+
+## Quick start
+
+Use **Python 3.12**, **uv**, **Node.js 22 LTS** and a **Supabase** project. These commands use Windows PowerShell.
 
 ```powershell
-..\work\venv\Scripts\python.exe server.py
+git clone https://github.com/Karan-codes67/Forest-Fire-Detection.git
+cd Forest-Fire-Detection
+npm ci
+uv venv --python 3.12
+uv pip install -r requirements.txt --torch-backend cpu
 ```
 
-Open http://127.0.0.1:4173/ for public reporting and http://127.0.0.1:4173/#officer for the dashboard. Use the same URL in separate browser profiles for the two officers. Both share this server. This loopback demo has no external dispatch connection. To use separate phones, host the entire Python app behind HTTPS with persistent private storage. Serving only dist omits the APIs.
+In a fresh Supabase project, disable public signups, create two confirmed officer accounts and run [schema.sql](schema.sql) once in the SQL Editor. Copy the user IDs from **Authentication → Users**. The forest workflow trusts authenticated accounts, so restrict membership to approved officers.
 
-## Install from the archive
-
-Use Node, Python 3.12 and uv. Create .env.local beside package.json before building. Supply the two officer UUIDs from Supabase Authentication → Users, separated by a comma with no spaces. The API checks Supabase sessions against this list. Never put a privileged key here.
+Create `.env.local` beside `package.json` before building. Use the publishable key and keep privileged credentials out of the frontend.
 
 ```ini
 VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
@@ -21,42 +50,60 @@ OFFICER_IDS=FIRST_UUID,SECOND_UUID
 ```
 
 ```powershell
-npm ci
 npm run build
-uv venv --python 3.12
-uv pip install -r requirements.txt --torch-backend cpu
-.venv\Scripts\python.exe server.py
+$env:VANRAKSHA_DEMO_OTP = '1'
+.\.venv\Scripts\python.exe -u server.py
 ```
 
-For a fresh Supabase project, disable public signups, create two confirmed email accounts and run schema.sql once to enable the existing Forest incidents records and evidence bucket. The current project already has the incidents table. The original policies trust every authenticated user for the legacy forest workflow. Disable public registration and audit existing users before using real data.
+Open [Civilian reporting](http://127.0.0.1:4173/#civilian) and [Officer dashboard](http://127.0.0.1:4173/#desk) on the same computer. After building, Windows users with Edge can also run [Launch Judge Demo.cmd](Launch%20Judge%20Demo.cmd) to start both windows.
 
-## Demonstration
+> **Local demo** · The civilian form displays its own one-time code. This simulates phone verification. The prototype has no emergency dispatch connection.
 
-1. Choose Report a Fire or Report Smoke. Use 1234567890 as the demo number. Phone ownership is unverified. Use a quick description, place or drag a pin and confirm it. GPS centres the map only. Unknown location saves null coordinates. Attach a JPEG, PNG or WebP up to 8 MB and 20 MP or proceed without a photo.
-2. Sign in as an approved officer. Community reports refresh every 12 seconds. Compare suggested matches before linking a new report to an existing active incident. The two records must be within 1 km and two hours by observation time, with compatible categories, similar notes or similar photos. Delayed delivery does not exclude a match. Unknown locations require individual review. The original submissions remain available.
-3. Distinct phone numbers with distinct photo evidence count toward corroboration. This is an estimate. Similar photos use a 256-bit difference hash with at most ten differing bits. Limits are eight requests per number and forty per client IP over ten minutes. Reusing media or spoofing contact information can still evade these checks.
-4. Priority starts LOW for sparse information. A mapped location, landmark, likely detection, field verification, smoke confirmation or two distinct contacts yields MEDIUM. Confirmed fire or a located incident with three contacts or two plus a likely detection yields HIGH. This is an experimental queue order. Review all priorities.
-5. Save verification status, then choose Mark as Resolved and confirm. Check the other account’s Resolved tab. The public case resolution is an administrative decision. The separate Forest incidents tab retains the original containment, independent closure, offline field reporting and recovery workflow.
+## Try the offline demo
 
-## Intelligence demonstration
+1. Sign in with an officer account. In a separate browser profile, open the civilian page online and use a fictional ten-digit Indian mobile number starting with 6–9. Enter the displayed demo code.
+2. Choose **Report Smoke**, confirm a pin and optionally attach a JPEG, PNG or WebP image. Switch only the civilian tab to **Offline** in DevTools and submit.
+3. Restore connectivity with the civilian page open. Allow a dashboard refresh cycle of about 12 seconds. Open the pending bell and choose **View on heatmap**.
+4. Compare the pin with nearby observations, then review the submission in **Community reports**. Record a decision and open **Summary** to see the updated breakdown.
 
-1. Open the public page once online. On localhost or HTTPS, allow the service worker to install. Disconnect and submit a smoke report with a photo. Enter coordinates manually and confirm the pin, or choose unknown location. The browser stores the full pending report in IndexedDB on this device and origin. Do not clear site data. Keep the page open or reopen it after reconnecting. It retries on load, on reconnect and every minute with the original submission ID. A pending report has not reached an officer. The optional SMS link drafts a message without a recipient. There is no SMS gateway.
-2. Open Officer → Intelligence → Monitor. The server requests seven-day South Asia VIIRS files from [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/content/active_fire/) every 30 minutes while running. NOAA-20, NOAA-21 and Suomi NPP feeds are processed independently. Filtering uses a simplified [geoBoundaries India ADM1](https://www.geoboundaries.org/) boundary from DataMeet India, [CC BY 2.5 IN](https://creativecommons.org/licenses/by/2.5/in/). Border classifications are approximate. A feed timestamp records retrieval. Check acquisition time separately. Pass gaps, clouds, small fires and processing delays limit coverage. A thermal anomaly may have a non-forest source.
-3. Choose an orange marker. Inspect public and forest observations within 2 km and six hours, including delayed submissions. Select a synced incident to link each source, or create a possible fire for review. Creation uses the original forest event queue. Confirm sync in Forest incidents before linking additional evidence. These suggestions neither dispatch a team nor alter public priority. The local SQLite reviews table keeps source, incident, officer and time. The same server must be used by both officers. No new Supabase migration is required.
-4. Select a forecast day or a weather circle. [Open-Meteo](https://open-meteo.com/en/docs) forecasts refresh hourly. Each site's daily maximum temperature and wind, minimum humidity and total rainfall are ranked against its preceding 30 days with ties assigned mid-rank. Humidity and rain are reversed, then all four percentiles are averaged. Bands start at 0, 25, 50 and 75. The resulting experimental index covers six sample sites. It cannot estimate ignition probability, local fuel moisture or conditions throughout a mountain district.
-5. In Recovery choose a forest incident and two clear dates. The [Earth Search catalogue](https://earth-search.aws.element84.com/v1) and [Sentinel-2 COGs](https://registry.opendata.aws/sentinel-2-l2a-cogs/) receive site queries. The analysis uses Copernicus Sentinel-2 L2A, a 50 by 50 grid of 20 m cells, B8A with B04 for NDVI and B8A with B12 for NBR. Only comparable vegetation or bare land classes in both scenes count. At least half the square must be usable. dNBR is earlier minus later NBR. Use a locally calibrated threshold only for screening. Revisit the same site and compare field observations before drawing conclusions.
-6. Briefings generates a rolling seven-day PDF and archives the previous completed week on the first scheduled run after Monday midnight IST. The report uses database queries and rules. It can include partial weeks when the server was offline. The thermal, intelligence_cache, reviews, recovery and briefings tables live in the same private SQLite database. The server retains the last successful feed if an update fails.
+## Architecture
 
-The Windows launcher uses this workspace's Python environment. For an extracted archive use the installation steps above. Set VANRAKSHA_HOST to the laptop's current Wi-Fi IPv4 address before launching Python to enable LAN access. Plain LAN HTTP lacks encrypted transport and offline page installation. Use only dummy data on a trusted demo network. Use HTTPS for real devices.
+```mermaid
+flowchart LR
+  A[Civilian · React] -->|Offline| B[(IndexedDB)]
+  B -->|Retry on reconnect| C[Flask API]
+  A -->|Online| C
+  C -->|Optional photo| D[Local YOLOv8n]
+  C <--> E[(SQLite)]
+  F[NASA FIRMS · VIIRS] --> C
+  G[Sentinel-2 · Open-Meteo] --> C
+  H[Officer · React + Leaflet] <--> C
+  H <--> I[Supabase Auth, forest records and storage]
+```
 
-## Data and tests
+| Officer question | Evidence |
+| --- | --- |
+| Is there visible fire or smoke? | [Local inference](detection.py) draws bounding boxes and estimates visual severity. A weak or missing detection still leaves the report available for review. |
+| Could two reports describe the same fire? | [Case matching](server.py) compares reports within 1 km and two hours. Repeated numbers and similar photos limit how much corroboration increases priority. |
+| Was heat detected nearby? | [Intelligence](intelligence.py) compares satellite detections with observations within 2 km and six hours. Hotspots can have other sources, and clouds or gaps between passes can hide a fire. |
+| Is the site recovering? | [Recovery analysis](recovery.py) compares Sentinel-2 vegetation and burn indices across dates. Field visits add observations from the ground. |
 
-The local Python server creates .private/reports.db with cases, reports, history and request limits. Original image bytes are stored in SQLite and served through authenticated photo routes. Keep this directory private and back it up. Supabase handles officer authentication and the existing forest records. Public reports require connection to this server. The CPU model can run without internet after installation. Supabase and map tiles require connectivity.
+The Python server serves both the built UI and the APIs. Keep `.private/reports.db` private and backed up. It contains reporter contact details, photos and case history. Supabase stores the separate forest records and evidence. Map tiles, feed updates and Supabase require connectivity.
 
-POST /api/reports accepts multipart form data. GET /api/cases and GET /api/photo/<id> require an approved Supabase bearer token. POST /api/cases/<id> checks the current record version and records decisions or an officer-approved link. Never publish this source directory as static files.
+<details>
+<summary><b>Satellite sources, weather and weekly briefings</b></summary>
 
-Production build and isolated Chromium tests passed with two simulated officer identities, real inference and temporary SQLite. Covered mobile width, preset and photo-free submissions, manual pin, unknown location, static maps, original and annotated photos, linking, repeated numbers, status changes and cross-session resolution. API checks covered invalid images, malformed numbers, coordinate validation, anonymous access denial, repeated IDs, database reinitialization, confirmation, stale updates, photo similarity and rate limits. Live officer sessions still require account-holder testing.
-## Model evaluation
+
+- Open Officer → Intelligence → Monitor. The server requests seven-day South Asia VIIRS files from [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/content/active_fire/) every 30 minutes while running. NOAA-20, NOAA-21 and Suomi NPP feeds are processed independently. Filtering uses a simplified [geoBoundaries India ADM1](https://www.geoboundaries.org/) boundary from DataMeet India, [CC BY 2.5 IN](https://creativecommons.org/licenses/by/2.5/in/). Border classifications are approximate. A feed timestamp records retrieval. Check acquisition time separately. Pass gaps, clouds, small fires and processing delays limit coverage. A thermal anomaly may have a non-forest source.
+- Choose an orange marker. Inspect public and forest observations within 2 km and six hours, including delayed submissions. Select a synced incident to link each source, or create a possible fire for review. Creation uses the original forest event queue. Confirm sync in Forest incidents before linking additional evidence. These suggestions neither dispatch a team nor alter public priority. The local SQLite reviews table keeps source, incident, officer and time. The same server must be used by both officers. No new Supabase migration is required.
+- Select a forecast day or a weather circle. [Open-Meteo](https://open-meteo.com/en/docs) forecasts refresh hourly. Each site's daily maximum temperature and wind, minimum humidity and total rainfall are ranked against its preceding 30 days with ties assigned mid-rank. Humidity and rain are reversed, then all four percentiles are averaged. Bands start at 0, 25, 50 and 75. The resulting experimental index covers six sample sites. It cannot estimate ignition probability, local fuel moisture or conditions throughout a mountain district.
+- In Recovery choose a forest incident and two clear dates. The [Earth Search catalogue](https://earth-search.aws.element84.com/v1) and [Sentinel-2 COGs](https://registry.opendata.aws/sentinel-2-l2a-cogs/) receive site queries. The analysis uses Copernicus Sentinel-2 L2A, a 50 by 50 grid of 20 m cells, B8A with B04 for NDVI and B8A with B12 for NBR. Only comparable vegetation or bare land classes in both scenes count. At least half the square must be usable. dNBR is earlier minus later NBR. Use a locally calibrated threshold only for screening. Revisit the same site and compare field observations before drawing conclusions.
+- Briefings generates a rolling seven-day PDF and archives the previous completed week on the first scheduled run after Monday midnight IST. The report uses database queries and rules. It can include partial weeks when the server was offline. The thermal, intelligence_cache, reviews, recovery and briefings tables live in the same private SQLite database. The server retains the last successful feed if an update fails.
+
+</details>
+
+<details>
+<summary><b>Model evaluation, limitations and licensing</b></summary>
 
 The candidate is [luminous0219 YOLOv8n](https://github.com/luminous0219/fire-and-smoke-detection-yolov8). Inspected README, args.yaml, results.csv, checkpoint metadata, validation montage, PR/F1 curves and confusion matrix. The local 6,262,051-byte best.pt checkpoint has class 0 fire and class 1 smoke. SHA-256 is ac0a10257b2bc1f20c9d957f8adeeb61dd6140322fc19d0b4a116cb491776d16.
 
@@ -78,3 +125,5 @@ Reducing the subject to a thumbnail inside a larger grey frame lost both smoke d
 The demo flags confidence below 60% or poor sharpness, exposure or resolution as uncertain. This threshold is provisional. Visual estimates use the union of box areas, brightness inside boxes and region count, constrained by quality and confidence. These measures cannot establish actual spread, temperature, danger to people or photograph authenticity. An absent photo or missing evidence yields no fabricated confidence or severity.
 
 The upstream repository includes AGPL-3.0. See MODEL-LICENSE.txt and [Ultralytics licensing](https://www.ultralytics.com/license). Preserve notices and review corresponding-source requirements before distributing this integration or offering network access to modified covered software. Section 13 requires a source offer to remote users of modified covered programs. Confirm the rights to the weights and training data separately before wider deployment. This package is prepared for local evaluation.
+
+</details>
