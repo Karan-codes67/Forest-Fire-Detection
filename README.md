@@ -2,6 +2,8 @@
 
 ![VanRaksha • From forest fire alert to verified recovery](docs/forest.svg)
 
+**Live on Render.** Both apps are available from anywhere with internet and can be installed on Android from Chrome. [Civilian app](https://forest-fire-detection-ya1m.onrender.com/civilian/) · [Officer app](https://forest-fire-detection-ya1m.onrender.com/officer/)
+
 **वन-Raksha helps forest officers connect eyewitness reports with satellite hotspots and follow a fire through recovery.** Built at the 2026 Goa University Infofest Hackathon, the prototype pairs an English and Hindi reporting app with a shared officer dashboard.
 
 **[Watch the live demo on YouTube](https://youtu.be/H_bq_gCZl_o)**
