@@ -8,29 +8,27 @@
 
 [Quick start](#quick-start) · [Try the offline demo](#try-the-offline-demo) · [Architecture](#architecture) · [Presentation](VanRaksha-Presentation.pptx)
 
-## Satellite heatmap
+## VanRaksha in action
 
-![VanRaksha satellite heatmap showing clusters of VIIRS thermal observations across India](docs/satellite-heatmap.png)
+<table>
+<tr>
+<th width="33%">Satellite heatmap</th>
+<th width="33%">Civilian reporting</th>
+<th width="34%">Officer dashboard</th>
+</tr>
+<tr>
+<td align="center" valign="top"><a href="docs/satellite-heatmap.png"><img src="docs/satellite-heatmap.png" height="146" alt="Zoomed satellite heatmap showing thermal detections over central and eastern India"></a></td>
+<td align="center" valign="top"><a href="docs/citizen.png"><img src="docs/citizen.png" height="146" alt="Mobile fire and smoke reporting screen"></a></td>
+<td align="center" valign="top"><a href="docs/officer.png"><img src="docs/officer.png" height="146" alt="Officer dashboard showing incident counts by status"></a></td>
+</tr>
+<tr>
+<td valign="top">Compare community reports with NASA FIRMS hotspot clusters across India.</td>
+<td valign="top">Pin a fire or smoke sighting and send it when you reconnect.</td>
+<td valign="top">Verify reports and track how long cases take to resolve.</td>
+</tr>
+</table>
 
-*VanRaksha’s monitor with saved NASA FIRMS VIIRS observations over Esri satellite imagery. The glow shows where detections cluster. Officers can compare nearby hotspots with the location and time of a community report.*
-
-## From community report to officer review
-
-### Civilian reporting
-
-<p align="center">
-  <img src="docs/citizen.png" width="290" alt="Mobile reporting screen with English and Hindi controls and buttons to report fire or smoke">
-</p>
-
-Witnesses can report fire or smoke, mark the location, and attach a photo. Reports composed offline are sent when the device reconnects.
-
-### Officer dashboard
-
-![Officer summary showing ten sample incidents grouped by verification status](docs/officer.png)
-
-Officers can review submissions alongside nearby hotspots and track case status, resolution time, and recorded response resources.
-
-*Dashboard screenshots use sample data.*
+*Click any image to enlarge it. The heatmap shows saved thermal observations. The dashboard uses sample data.*
 
 ### What happens when a witness loses signal?
 
