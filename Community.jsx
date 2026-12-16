@@ -449,7 +449,7 @@ export function Public({ dedicated, phone, mode, logout }) {
             </div>
             <div className="notice">
               {t(
-                "Local demonstration only. For immediate danger, contact emergency services directly.",
+                "Demonstration only. For immediate danger, contact emergency services directly.",
               )}
             </div>
             {!kind ? (
@@ -1196,14 +1196,14 @@ export function PhoneLogin({ dedicated }) {
       <Helpline hindi={hi} />
       <form className="publicForm" onSubmit={submit}>
           {sent && demoCode && (
-            <p role="status">{copy("Local demo code", "डेमो कोड")} <strong>{demoCode}</strong></p>
+            <p role="status">{copy("Demo code", "डेमो कोड")} <strong>{demoCode}</strong></p>
           )}
         <h1>{copy("Mobile sign-in", "मोबाइल से लॉग इन करें")}</h1>
         {session?.mode === "demo" && (
           <div className="notice">
             {copy(
-              "Local demo only. Read the code in the server terminal. No SMS is sent.",
-              "केवल डेमो। कोड सर्वर की स्क्रीन पर देखें। SMS नहीं भेजा जाएगा।",
+              "Demo sign-in. Enter the code shown here. This does not verify phone ownership.",
+              "डेमो साइन-इन। यहाँ दिखाया गया कोड दर्ज करें। मोबाइल नंबर के मालिक की पुष्टि नहीं होती।",
             )}
           </div>
         )}

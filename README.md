@@ -99,7 +99,7 @@ Create one **Python 3 Web Service** from branch `main`, with the root directory 
 | Start Command | `python -u server.py` |
 | Health Check Path | `/healthz` |
 
-Add the Supabase and officer variables listed in Quick start. Add the Twilio Verify credentials listed above for civilian SMS login. Render provides `PORT`. Leave demo OTP mode off.
+Add the Supabase and officer variables listed in Quick start. Add the Twilio Verify credentials listed above for civilian SMS login. Render provides `PORT`. For a sample-data demo without SMS, set `VANRAKSHA_HOSTED_DEMO_OTP=1` and leave the Twilio variables unset. The civilian page displays the code and does not verify phone ownership. Keep this flag unset for live SMS verification.
 
 For a Free-plan demo, set `VANRAKSHA_DISABLE_AI=1` to avoid loading the photo model into the 512 MB instance. Photos still reach officers for manual review. Free instances sleep and lose local files. To retain SQLite data and the reporter session signing key on a paid instance, mount a persistent disk at `/var/data` and set `VANRAKSHA_DATA_DIR=/var/data`.
 

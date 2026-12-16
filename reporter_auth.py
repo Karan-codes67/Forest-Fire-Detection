@@ -17,11 +17,11 @@ def register(app, settings, private, connection):
     account, token, service = [settings.get(k) for k in
         ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SERVICE_SID")]
     live = all((account, token, service))
-    demo = (
-        not live
-        and os.getenv("RENDER") != "true"
-        and os.getenv("VANRAKSHA_DEMO_OTP") == "1"
-    )
+    on_render = os.getenv("RENDER") == "true"
+    hosted_demo = on_render and os.getenv("VANRAKSHA_HOSTED_DEMO_OTP") == "1"
+    local_demo = not on_render and os.getenv("VANRAKSHA_DEMO_OTP") == "1"
+    demo = not live and (hosted_demo or local_demo)
+    # Demo sessions should not carry over to SMS mode.
     mode = "sms" if live else "demo" if demo else "unavailable"
     signer = URLSafeTimedSerializer(key.read_bytes(), salt="civilian-"+mode)
     challenges = {}
@@ -49,7 +49,7 @@ def register(app, settings, private, connection):
             abort(400, "Enter a valid Indian mobile number.")
         if code is not None and (not isinstance(code,str) or not re.fullmatch(r"[0-9]{4,10}",code)):
             abort(400, "Check your OTP.")
-        if not live and not (demo and request.remote_addr == "127.0.0.1"):
+        if not live and not (demo and (hosted_demo or request.remote_addr == "127.0.0.1")):
             abort(503, "SMS service is not configured.")
         now = time.time()
         if live:
@@ -85,7 +85,8 @@ def register(app, settings, private, connection):
         elif code is None:
             otp = f"{secrets.randbelow(1000000):06d}"
             challenges[phone]=(hashlib.sha256(otp.encode()).digest(),now+300)
-            print(f"LOCAL DEMO ONLY | phone ending {phone[-4:]} | OTP {otp}",flush=True)
+            if local_demo:
+                print(f"LOCAL DEMO ONLY | phone ending {phone[-4:]} | OTP {otp}", flush=True)
             return jsonify(mode=mode, demo_code=otp)
         else:
             digest,expiry=challenges.get(phone,(b"",0))
