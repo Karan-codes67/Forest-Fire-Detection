@@ -17,9 +17,9 @@
 <th width="34%">Officer dashboard</th>
 </tr>
 <tr>
-<td align="center" valign="top"><a href="docs/satellite-heatmap.png"><img src="docs/satellite-heatmap.png" height="146" alt="Zoomed satellite heatmap showing thermal detections over central and eastern India"></a></td>
-<td align="center" valign="top"><a href="docs/citizen.png"><img src="docs/citizen.png" height="146" alt="Mobile fire and smoke reporting screen"></a></td>
-<td align="center" valign="top"><a href="docs/officer.png"><img src="docs/officer.png" height="146" alt="Officer dashboard showing incident counts by status"></a></td>
+<td align="center" valign="top"><a href="docs/satellite-heatmap-india.png"><img src="docs/satellite-heatmap-india.png" height="180" alt="Zoomed satellite heatmap showing thermal detections over central and eastern India"></a></td>
+<td align="center" valign="top"><a href="docs/citizen.png"><img src="docs/citizen.png" height="180" alt="Mobile fire and smoke reporting screen"></a></td>
+<td align="center" valign="top"><a href="docs/officer.png"><img src="docs/officer.png" height="180" alt="Officer dashboard showing incident counts by status"></a></td>
 </tr>
 <tr>
 <td valign="top">Compare community reports with NASA FIRMS hotspot clusters across India.</td>
