@@ -10,7 +10,7 @@
 
 **[Watch the live demo on YouTube](https://youtu.be/H_bq_gCZl_o)**
 
-[Quick start](#quick-start) · [Android apps](#try-or-install-on-android) · [Architecture](#architecture) · [Presentation](VanRaksha-Presentation.pptx)
+· [Android Apps](#try-or-install-on-android) · [Architecture](#architecture) · [Presentation](VanRaksha-Presentation.pptx)
 
 ## VanRaksha in action
 
