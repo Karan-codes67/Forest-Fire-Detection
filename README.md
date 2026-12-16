@@ -105,6 +105,14 @@ For a Free-plan demo, set `VANRAKSHA_DISABLE_AI=1` to avoid loading the photo mo
 
 After the deploy is live, open `/civilian/` and `/officer/` on the Render HTTPS hostname in Android Chrome and install each separately.
 
+#### Keep reports and photos on the Render Free plan
+
+In Supabase, open **Connect** and copy the **Session pooler** URI. Substitute your database password, percent-encoding reserved URI characters if needed. In Render **Environment**, save the full URI as the secret `DATABASE_URL`, then deploy. Keep it out of the frontend, source control, and logs. The server uses TLS and creates its own `vanraksha_private` schema on startup. Use the database owner URI during initial setup. No change to the existing officer sign-in configuration is required.
+
+Submit a new sample report with a photo, confirm both appear in the officer dashboard, restart the service, then check again. This setting does not import previous SQLite reports. Keep copies of any reports you need before switching. Local development still uses SQLite when the URI is absent.
+
+Photo bytes count toward the Supabase database quota. Use this setup for a small demo and monitor usage. Supabase Free projects can pause after a period of inactivity. A pause preserves the data, and the project can be restored from the Supabase dashboard.
+
 ## Try the offline demo
 
 1. Sign in with an officer account. In a separate browser profile, open the civilian page online and use a fictional ten-digit Indian mobile number starting with 6–9. Enter the displayed demo code.

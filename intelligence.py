@@ -88,7 +88,7 @@ def refresh(connection):
                 with connection(True) as db:
                     if name!='weather':
                         db.executemany("insert into thermal values(?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set confidence=excluded.confidence,frp=excluded.frp,version=excluded.version",data)
-                    db.execute("insert or replace into intelligence_cache values(?,?,?,NULL)",(name,time.time(),json.dumps(data if name=='weather' else len(data))))
+                    db.execute("insert into intelligence_cache values(?,?,?,NULL) on conflict(name) do update set stamp=excluded.stamp,payload=excluded.payload,error=NULL",(name,time.time(),json.dumps(data if name=='weather' else len(data))))
             except Exception:
                 logging.exception("Feed unavailable: %s",name)
                 with connection(True) as db:
@@ -111,7 +111,7 @@ def summary(db,start,end):
     line("VanRaksha   /   All-India weekly briefing",20)
     line(f"{stamp(start)} to {stamp(end)} IST (end exclusive)")
     def count(table,col,a,b):
-        return db.execute(f"select count(*) from {table} where {col}>=? and {col}<?",(a,b)).fetchone()[0]
+        return db.execute(f"select count(*) as total from {table} where {col}>=? and {col}<?",(a,b)).fetchone()["total"]
     line("Satellite observations",15)
     total=count('thermal','observed',start,end)
     prior=count('thermal','observed',start-604800,start)
@@ -200,13 +200,13 @@ def register(app,connection,officer):
                 source=data['source']
                 with connection(True) as db:
                     if not db.execute('select id from thermal where id=? union select id from reports where id=?',(source,source)).fetchone():abort(404)
-                    db.execute("insert or ignore into reviews values(?,?,?,?,?)",(source,forest,g.actor,time.time(),'Officer linked evidence'))
+                    db.execute("insert into reviews values(?,?,?,?,?) on conflict do nothing",(source,forest,g.actor,time.time(),'Officer linked evidence'))
             else:
                 lat,lng=float(data['lat']),float(data['lng'])
                 if not prepared_state.covers(Point(lng,lat)):abort(400,'Choose a site within India.')
                 result=compare(lat,lng,data['before'],data['after'])
                 with connection(True) as db:
-                    db.execute("insert or ignore into recovery values(?,?,?,?,?)",(forest+result['before']+result['after'],forest,time.time(),g.actor,json.dumps(result)))
+                    db.execute("insert into recovery values(?,?,?,?,?) on conflict do nothing",(forest+result['before']+result['after'],forest,time.time(),g.actor,json.dumps(result)))
         except HTTPException:raise
         except (ValueError,KeyError,TypeError,AttributeError) as exc:abort(400,str(exc))
         except Exception:

@@ -9,6 +9,7 @@ from werkzeug.exceptions import HTTPException
 import requests
 import intelligence
 import reporter_auth
+from report_db import open_postgres
 from detection import analyze, decode, fingerprint
 
 root = Path(__file__).resolve().parent
@@ -29,13 +30,16 @@ statuses = ["NEW REPORT","UNDER VERIFICATION","FIELD VERIFIED","CONFIRMED FIRE",
 
 
 @contextmanager
-def connection(write=False):
+def connection(write=False, initialize=False):
+    if database_url := settings.get("DATABASE_URL"):
+        with open_postgres(database_url, write, initialize) as db:
+            yield db
+        return
     db = sqlite3.connect(database, timeout=10)
     db.row_factory = sqlite3.Row
     try:
         db.execute("pragma foreign_keys=on")
-        if write:
-            db.execute("begin immediate")
+        db.execute("begin immediate" if write else "begin")
         with db:
             yield db
     finally:
@@ -43,7 +47,7 @@ def connection(write=False):
 
 
 def setup():
-    with connection() as db:
+    with connection(initialize=True) as db:
         db.executescript("""
         create table if not exists cases(id text primary key,status text not null,priority text not null,
          version integer default 1, merged text references cases(id));
@@ -118,7 +122,7 @@ def throttle(phone):
     with connection(True) as db:
         db.execute("delete from limits where stamp<?",(now-600,))
         for client,limit in [(request.remote_addr,40),("phone:"+phone,8)]:
-            if db.execute("select count(*) from limits where client=?",(client,)).fetchone()[0]>=limit:
+            if db.execute("select count(*) as total from limits where client=?",(client,)).fetchone()["total"]>=limit:
                 abort(429,"Too many submissions. Try again in 10 minutes.")
             db.execute("insert into limits values(?,?)",(client,now))
 
@@ -172,17 +176,24 @@ reporter = reporter_auth.register(app,settings,private,connection)
 @officer
 def deliveries():
     with connection() as db:
-        rows=db.execute("""select id,case_id,created,json_extract(info,'$.kind') as kind, json_extract(info,'$.lat') as lat, json_extract(info,'$.lng') as lng
-        from reports where json_extract(info,'$.offline')=1
+        offline = "info::jsonb ->> 'offline' = 'true'" if settings.get("DATABASE_URL") else "json_extract(info,'$.offline')=1"
+        rows = db.execute(f"""select id,case_id,created,info
+        from reports where {offline}
         and not exists(select 1 from delivery_seen where actor=? and report_id=reports.id)
-        order by created desc""",(g.actor,))
-        return jsonify(items=[dict(row) for row in rows])
+        order by created desc""", (g.actor,))
+        items = []
+        for row in rows:
+            report = dict(row)
+            info = json.loads(report.pop("info"))
+            report.update(kind=info.get("kind"), lat=info.get("lat"), lng=info.get("lng"))
+            items.append(report)
+        return jsonify(items=items)
 
 @app.post("/api/deliveries/<key>")
 @officer
 def seen(key):
     with connection(True) as db:
-        db.execute("insert or ignore into delivery_seen select ?,id from reports where id=?",(g.actor,key))
+        db.execute("insert into delivery_seen select ?,id from reports where id=? on conflict do nothing",(g.actor,key))
     return jsonify(saved=True)
 
 @app.post("/api/reports")
@@ -269,8 +280,7 @@ def photo(key):
 @officer
 def inbox():
     with connection() as db:
-        db.execute("begin")
-        cases=[dict(row) for row in db.execute("select * from cases where merged is null order by rowid desc")]
+        cases=[dict(row) for row in db.execute("select * from cases where merged is null order by (select min(created) from reports where case_id=cases.id) desc, id")]
         for case in cases:
             deployment=db.execute("select * from deployment where case_id=?",(case["id"],)).fetchone()
             case["deployment"]=dict(deployment) if deployment else {}

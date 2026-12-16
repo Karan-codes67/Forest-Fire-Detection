@@ -59,8 +59,8 @@ def register(app, settings, private, connection):
                 for who, limit in [(phone, 3 if code is None else 6), (request.remote_addr, 20)]:
                     client = "otp:" + action + ":" + who
                     attempts = db.execute(
-                        "select count(*) from limits where client=?", (client,)
-                    ).fetchone()[0]
+                        "select count(*) as total from limits where client=?", (client,)
+                    ).fetchone()["total"]
                     if attempts >= limit:
                         abort(429, "Too many attempts. Try again in ten minutes.")
                     db.execute("insert into limits values(?,?)", (client, now))
