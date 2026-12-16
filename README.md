@@ -6,7 +6,7 @@
 
 **[Watch the live demo on YouTube](https://youtu.be/H_bq_gCZl_o)**
 
-[Quick start](#quick-start) · [Try the offline demo](#try-the-offline-demo) · [Architecture](#architecture) · [Presentation](VanRaksha-Presentation.pptx)
+[Quick start](#quick-start) · [Android apps](#try-or-install-on-android) · [Architecture](#architecture) · [Presentation](VanRaksha-Presentation.pptx)
 
 ## VanRaksha in action
 
@@ -41,6 +41,22 @@ A witness sees smoke across a valley at 3:10 pm. They place the pin on the oppos
 
 ## Quick start
 
+### Try or install on Android
+
+Open either link in **Chrome on your Android phone**. You can try the app in Chrome or install it from **⋮ → Add to Home screen → Install**. If Chrome shows **Install app** directly, tap that. Repeat for the other app to get two separate icons.
+
+| App | Open on your phone | Sign-in |
+| --- | --- | --- |
+| **VanRaksha Civilian** | [Open Civilian app](https://forest-fire-detection-ya1m.onrender.com/civilian/) | Enter a test number and use the demo code shown on screen. |
+| **VanRaksha Officer** | [Open Officer app](https://forest-fire-detection-ya1m.onrender.com/officer/) | Sign in with an approved officer account. |
+
+*First load after inactivity may take about a minute. Use sample reports in the hosted demo.*
+
+<details>
+<summary><b>Run locally or host your own copy</b></summary>
+
+### Run locally
+
 Use **Python 3.12**, **uv**, **Node.js 22 LTS** and a **Supabase** project. These commands use Windows PowerShell.
 
 ```powershell
@@ -71,18 +87,9 @@ Open [Civilian reporting](http://127.0.0.1:4173/#civilian) and [Officer dashboar
 
 > **Local demo** · The civilian form displays its own one-time code. This simulates phone verification. The prototype has no emergency dispatch connection.
 
-## Install on Android
-
-VanRaksha Civilian and VanRaksha Officer install separately from Chrome and open in their own windows. They share the same VanRaksha backend.
-
-| App | Path | Sign-in |
-| --- | --- | --- |
-| VanRaksha Civilian | `/civilian/` | Mobile number and SMS verification on a hosted server |
-| VanRaksha Officer | `/officer/` | Approved Supabase officer email and password |
-
 ### Host the apps
 
-1. On an always-on host, clone the repo and follow **Quick start** to configure Supabase, install dependencies, and build the frontend.
+1. On an always-on host, clone the repo and follow **Run locally** to configure Supabase, install dependencies, and build the frontend.
 2. Run `server.py` under a service manager so the server restarts automatically. Put an HTTPS reverse proxy on the same host and route your domain to `127.0.0.1:4173`. Keep `.private` on persistent storage so reports and the phone session signing key survive restarts.
 3. Add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` to the server environment for live civilian SMS. Keep `VANRAKSHA_DEMO_OTP` unset on the hosted server. Confirm your Verify service can deliver to your test phone number.
 4. On Android, open the HTTPS address ending in `/civilian/` in Chrome. In the browser menu, choose **Install app** or **Add to Home screen**. Repeat with `/officer/` to get a separate launcher icon.
@@ -99,7 +106,7 @@ Create one **Python 3 Web Service** from branch `main`, with the root directory 
 | Start Command | `python -u server.py` |
 | Health Check Path | `/healthz` |
 
-Add the Supabase and officer variables listed in Quick start. Add the Twilio Verify credentials listed above for civilian SMS login. Render provides `PORT`. For a sample-data demo without SMS, set `VANRAKSHA_HOSTED_DEMO_OTP=1` and leave the Twilio variables unset. The civilian page displays the code and does not verify phone ownership. Keep this flag unset for live SMS verification.
+Add the Supabase and officer variables listed under **Run locally**. Add the Twilio Verify credentials listed above for civilian SMS login. Render provides `PORT`. For a sample-data demo without SMS, set `VANRAKSHA_HOSTED_DEMO_OTP=1` and leave the Twilio variables unset. The civilian page displays the code and does not verify phone ownership. Keep this flag unset for live SMS verification.
 
 For a Free-plan demo, set `VANRAKSHA_DISABLE_AI=1` to avoid loading the photo model into the 512 MB instance. Photos still reach officers for manual review. Free instances sleep and lose local files. To retain SQLite data and the reporter session signing key on a paid instance, mount a persistent disk at `/var/data` and set `VANRAKSHA_DATA_DIR=/var/data`.
 
@@ -113,12 +120,17 @@ Submit a new sample report with a photo, confirm both appear in the officer dash
 
 Photo bytes count toward the Supabase database quota. Use this setup for a small demo and monitor usage. Supabase Free projects can pause after a period of inactivity. A pause preserves the data, and the project can be restored from the Supabase dashboard.
 
-## Try the offline demo
+</details>
+
+<details>
+<summary><b>Try the offline workflow step by step</b></summary>
 
 1. Sign in with an officer account. In a separate browser profile, open the civilian page online and use a fictional ten-digit Indian mobile number starting with 6–9. Enter the displayed demo code.
 2. Choose **Report Smoke**, confirm a pin and optionally attach a JPEG, PNG or WebP image. Switch only the civilian tab to **Offline** in DevTools and submit.
 3. Restore connectivity with the civilian page open. Allow a dashboard refresh cycle of about 12 seconds. Open the pending bell and choose **View on heatmap**.
 4. Compare the pin with nearby observations, then review the submission in **Community reports**. Record a decision and open **Summary** to see the updated breakdown.
+
+</details>
 
 ## Architecture
 
