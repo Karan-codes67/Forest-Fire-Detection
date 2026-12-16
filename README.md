@@ -8,17 +8,29 @@
 
 [Quick start](#quick-start) · [Try the offline demo](#try-the-offline-demo) · [Architecture](#architecture) · [Presentation](VanRaksha-Presentation.pptx)
 
-## Two views of the same incident
+## Satellite heatmap
 
-<table>
-<tr><th width="27%">Civilian reporting</th><th>Officer dashboard</th></tr>
-<tr>
-<td valign="top"><img src="docs/citizen.png" alt="Mobile view with Hindi and English controls, the Goa forest helpline and large fire and smoke buttons"></td>
-<td valign="top"><img src="docs/officer.png" alt="Officer summary showing ten example incidents grouped by verification status"><p>Officers can review individual submissions, compare nearby hotspots and see how long cases took to resolve. The summary also shows recorded teams, personnel, vehicles and equipment.</p></td>
-</tr>
-</table>
+![VanRaksha satellite heatmap showing clusters of VIIRS thermal observations across India](docs/satellite-heatmap.png)
 
-*Screenshots from the local build using sample data.*
+*VanRaksha’s monitor with saved NASA FIRMS VIIRS observations over Esri satellite imagery. The glow shows where detections cluster. Officers can compare nearby hotspots with the location and time of a community report.*
+
+## From community report to officer review
+
+### Civilian reporting
+
+<p align="center">
+  <img src="docs/citizen.png" width="290" alt="Mobile reporting screen with English and Hindi controls and buttons to report fire or smoke">
+</p>
+
+Witnesses can report fire or smoke, mark the location, and attach a photo. Reports composed offline are sent when the device reconnects.
+
+### Officer dashboard
+
+![Officer summary showing ten sample incidents grouped by verification status](docs/officer.png)
+
+Officers can review submissions alongside nearby hotspots and track case status, resolution time, and recorded response resources.
+
+*Dashboard screenshots use sample data.*
 
 ### What happens when a witness loses signal?
 
