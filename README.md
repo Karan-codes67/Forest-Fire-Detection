@@ -1,6 +1,6 @@
 # वन-Raksha
 
-![VanRaksha • Goa University Hackathon 2026 • From forest fire alert to verified recovery](docs/forest.svg)
+![VanRaksha • From forest fire alert to verified recovery](docs/forest.svg)
 
 **वन-Raksha helps forest officers connect eyewitness reports with satellite hotspots and follow a fire through recovery.** Built at the 2026 Goa University Infofest Hackathon, the prototype pairs an English and Hindi reporting app with a shared officer dashboard.
 

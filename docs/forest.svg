@@ -60,7 +60,6 @@
 <use href="#pine" transform="translate(1258 154.32943134631134) scale(1.40)"/>
 <path fill="#092f2b" d="M0 270Q380 300 645 252Q930 249 1240 150V300H0Z"/>
 <g fill="#f7fff8" font-family="Segoe UI,Arial,sans-serif">
-<text x="60" y="65" font-size="19" font-weight="700" letter-spacing="3" fill="#b3e8c3">GOA UNIVERSITY  /  HACKATHON 2026</text>
 <text x="56" y="163" font-size="86" font-weight="700">वन-Raksha</text>
 <text x="60" y="219" font-size="30">From forest fire alert to verified recovery</text></g>
 </svg>
