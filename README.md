@@ -48,7 +48,7 @@ Open either link in **Chrome on your Android phone**. You can try the app in Chr
 | App | Open on your phone | Sign-in |
 | --- | --- | --- |
 | **VanRaksha Civilian** | [Open Civilian app](https://forest-fire-detection-ya1m.onrender.com/civilian/) | Enter a test number and use the demo code shown on screen. |
-| **VanRaksha Officer** | [Open Officer app](https://forest-fire-detection-ya1m.onrender.com/officer/) | Sign in with an approved officer account. |
+| **VanRaksha Officer** | [Open Officer app](https://forest-fire-detection-ya1m.onrender.com/officer/) | Access requires a verified email address approved for officer use. Contact [Karan](https://github.com/Karan-codes67) to request access. |
 
 *First load after inactivity may take about a minute. Use sample reports in the hosted demo.*
 
