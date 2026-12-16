@@ -17,7 +17,11 @@ def register(app, settings, private, connection):
     account, token, service = [settings.get(k) for k in
         ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SERVICE_SID")]
     live = all((account, token, service))
-    demo = not live and os.getenv("VANRAKSHA_DEMO_OTP") == "1"
+    demo = (
+        not live
+        and os.getenv("RENDER") != "true"
+        and os.getenv("VANRAKSHA_DEMO_OTP") == "1"
+    )
     mode = "sms" if live else "demo" if demo else "unavailable"
     signer = URLSafeTimedSerializer(key.read_bytes(), salt="civilian-"+mode)
     challenges = {}

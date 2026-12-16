@@ -1,4 +1,4 @@
-const cacheName = "vanraksha-community-6-phone";
+const cacheName = "vanraksha-apps-7";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
@@ -11,6 +11,7 @@ self.addEventListener("install", (event) =>
         ),
       );
       await cache.put("/", page);
+      await cache.addAll(["/civilian/", "/officer/"]);
       await self.skipWaiting();
     })(),
   ),
@@ -19,10 +20,10 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
-  if (url.pathname === "/")
+  if (["/", "/civilian/", "/officer/"].includes(url.pathname))
     e.respondWith(
       fetch(e.request).catch(() =>
-        caches.open(cacheName).then((cache) => cache.match("/")),
+        caches.open(cacheName).then((cache) => cache.match(url.pathname)),
       ),
     );
   else if (url.pathname.startsWith("/assets/"))

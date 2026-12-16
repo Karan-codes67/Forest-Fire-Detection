@@ -14,10 +14,15 @@ from detection import analyze, decode, fingerprint
 root = Path(__file__).resolve().parent
 app = Flask(__name__, static_folder=str(root/"dist"), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 9*1024*1024
-settings = dict(line.split("=",1) for line in (root/".env.local").read_text().splitlines() if "=" in line and not line.startswith("#"))
+env_file = root / ".env.local"
+settings = (
+    dict(line.split("=", 1) for line in env_file.read_text(encoding="utf-8").splitlines()
+         if "=" in line and not line.startswith("#"))
+    if env_file.is_file() else {}
+)
 settings.update(os.environ)
-private = root/".private"
-private.mkdir(exist_ok=True)
+private = Path(os.environ.get("VANRAKSHA_DATA_DIR", root / ".private"))
+private.mkdir(parents=True, exist_ok=True)
 database = private/"reports.db"
 statuses = ["NEW REPORT","UNDER VERIFICATION","FIELD VERIFIED","CONFIRMED FIRE","SMOKE ONLY",
             "NO FIRE DETECTED","LOCATION NOT FOUND","UNABLE TO VERIFY","RESOLVED"]
@@ -61,6 +66,20 @@ def setup():
 @app.get("/")
 def home():
     return app.send_static_file("index.html")
+
+
+@app.get("/healthz")
+def health():
+    return jsonify(ok=True)
+
+
+@app.get("/civilian/")
+@app.get("/officer/")
+def installed_app():
+    role = request.path.strip("/")
+    html = (root / "dist" / "index.html").read_text(encoding="utf-8")
+    manifest = f'<link rel="manifest" href="/apps/{role}.webmanifest">'
+    return html.replace("</head>", f"{manifest}</head>")
 
 
 @app.after_request
@@ -216,7 +235,11 @@ def intake():
             abort(400,"File type mismatch. Replace or remove the photo.")
         hashcode=fingerprint(image)
         try:
-            ai=analyze(image)
+            if os.environ.get("VANRAKSHA_DISABLE_AI") == "1":
+                ai = {"status": "ANALYSIS UNAVAILABLE", "boxes": [],
+                      "reason": "Photo saved for manual review."}
+            else:
+                ai = analyze(image)
         except Exception:
             logging.exception("Inference failed")
             ai={"status":"ANALYSIS UNAVAILABLE","boxes":[],"reason":"Manual review required."}
@@ -300,10 +323,7 @@ def update(key):
 
 
 intelligence.register(app,connection,officer)
-if __name__=="__main__":
-    from waitress import serve
-    setup()
-    intelligence.start(connection)
+def serve_local(serve):
     addresses = ["127.0.0.1"]
     host = os.environ.get("VANRAKSHA_HOST")
     if host and host not in addresses:
@@ -313,3 +333,21 @@ if __name__=="__main__":
         print(f"VanRaksha available at http://{listener}/", flush=True)
     serve(app, listen=" ".join(listeners), threads=6, max_request_body_size=10*1024*1024)
 
+
+if __name__=="__main__":
+    from waitress import serve
+    setup()
+    intelligence.start(connection)
+    port = os.environ.get("PORT")
+    if port:
+        options = {}
+        if os.environ.get("RENDER") == "true":
+            options.update(
+                trusted_proxy="*",
+                trusted_proxy_count=1,
+                trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto"},
+            )
+        serve(app, host="0.0.0.0", port=int(port), threads=6,
+              max_request_body_size=10*1024*1024, **options)
+    else:
+        serve_local(serve)

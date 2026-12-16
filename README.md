@@ -71,6 +71,40 @@ Open [Civilian reporting](http://127.0.0.1:4173/#civilian) and [Officer dashboar
 
 > **Local demo** · The civilian form displays its own one-time code. This simulates phone verification. The prototype has no emergency dispatch connection.
 
+## Install on Android
+
+VanRaksha Civilian and VanRaksha Officer install separately from Chrome and open in their own windows. They share the same VanRaksha backend.
+
+| App | Path | Sign-in |
+| --- | --- | --- |
+| VanRaksha Civilian | `/civilian/` | Mobile number and SMS verification on a hosted server |
+| VanRaksha Officer | `/officer/` | Approved Supabase officer email and password |
+
+### Host the apps
+
+1. On an always-on host, clone the repo and follow **Quick start** to configure Supabase, install dependencies, and build the frontend.
+2. Run `server.py` under a service manager so the server restarts automatically. Put an HTTPS reverse proxy on the same host and route your domain to `127.0.0.1:4173`. Keep `.private` on persistent storage so reports and the phone session signing key survive restarts.
+3. Add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` to the server environment for live civilian SMS. Keep `VANRAKSHA_DEMO_OTP` unset on the hosted server. Confirm your Verify service can deliver to your test phone number.
+4. On Android, open the HTTPS address ending in `/civilian/` in Chrome. In the browser menu, choose **Install app** or **Add to Home screen**. Repeat with `/officer/` to get a separate launcher icon.
+
+Open the civilian app at least once online before testing offline reporting. The phone needs connectivity for SMS verification and for reports to reach officers. Existing signed-in users can queue a report on their device and send it on reconnect.
+
+### Deploy to Render
+
+Create one **Python 3 Web Service** from branch `main`, with the root directory left blank. Set these fields:
+
+| Field | Value |
+| --- | --- |
+| Build Command | `bash build-render.sh` |
+| Start Command | `python -u server.py` |
+| Health Check Path | `/healthz` |
+
+Add the Supabase and officer variables listed in Quick start. Add the Twilio Verify credentials listed above for civilian SMS login. Render provides `PORT`. Leave demo OTP mode off.
+
+For a Free-plan demo, set `VANRAKSHA_DISABLE_AI=1` to avoid loading the photo model into the 512 MB instance. Photos still reach officers for manual review. Free instances sleep and lose local files. To retain SQLite data and the reporter session signing key on a paid instance, mount a persistent disk at `/var/data` and set `VANRAKSHA_DATA_DIR=/var/data`.
+
+After the deploy is live, open `/civilian/` and `/officer/` on the Render HTTPS hostname in Android Chrome and install each separately.
+
 ## Try the offline demo
 
 1. Sign in with an officer account. In a separate browser profile, open the civilian page online and use a fictional ten-digit Indian mobile number starting with 6–9. Enter the displayed demo code.

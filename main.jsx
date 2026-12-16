@@ -788,14 +788,16 @@ function App() {
       return () => data.subscription.unsubscribe();
     }
   }, []);
-  const dedicated = route === "#desk";
-  const officerView = dedicated || route === "#officer";
+  const appPath = window.location.pathname;
+  const civilianApp = appPath === "/civilian/";
+  const dedicated = appPath === "/officer/" || (!civilianApp && route === "#desk");
+  const officerView = !civilianApp && (dedicated || route === "#officer");
   useEffect(() => {
     document.title = officerView
       ? "वन-Raksha | Officer dashboard"
       : "वन-Raksha | Civilian reporting";
   }, [officerView]);
-  if (!officerView) return <PhoneLogin dedicated={route === "#civilian"} />;
+  if (!officerView) return <PhoneLogin dedicated={civilianApp || route === "#civilian"} />;
   if (session === undefined) return <p>Checking session…</p>;
   if (cloud && !session)
     return (
